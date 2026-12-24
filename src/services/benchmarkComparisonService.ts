@@ -13,6 +13,7 @@ export async function findBenchmarkComparison(
     period: PortfolioHistoryPeriod,
     startDate?: string,
     endDate?: string,
+    trace?: string,
 ): Promise<BenchmarkComparisonPointResponse[]> {
 
     const params: {
@@ -33,6 +34,7 @@ export async function findBenchmarkComparison(
             `/portfolios/${portfolioId}/benchmark-comparison`,
             {
                 params,
+                headers: trace ? { 'X-Dashboard-Trace': trace } : undefined,
             },
         )
 

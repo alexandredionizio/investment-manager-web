@@ -6,9 +6,11 @@ import type {
 
 export async function findPositions(
     portfolioId: number,
+    trace?: string,
 ): Promise<PositionResponse[]> {
     const response = await api.get<PositionResponse[]>(
         `/portfolios/${portfolioId}/positions`,
+        trace ? { headers: { 'X-Dashboard-Trace': trace } } : undefined,
     )
 
     return response.data
@@ -16,9 +18,11 @@ export async function findPositions(
 
 export async function findMarketPositions(
     portfolioId: number,
+    trace?: string,
 ): Promise<PositionMarketResponse[]> {
     const response = await api.get<PositionMarketResponse[]>(
         `/portfolios/${portfolioId}/positions/valuations`,
+        trace ? { headers: { 'X-Dashboard-Trace': trace } } : undefined,
     )
 
     return response.data

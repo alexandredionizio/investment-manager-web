@@ -1,6 +1,6 @@
 import { PageHeading } from '../components/ui/PageHeading'
 import './dashboard-panels-grid.css'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createPortfolio, renamePortfolio, deletePortfolio } from '../services/portfolioService'
 import { getSelectedPortfolioId, saveSelectedPortfolioId, clearSelectedPortfolioId } from '../services/selectedPortfolio'
@@ -72,6 +72,8 @@ function DashboardPage() {
     const [selectedPortfolioId, setSelectedPortfolioId] =
         useState<number | null>(null)
 
+    const [accountingCost, setAccountingCost] = useState<number | null>(null)
+    const [valuationReceivedAt, setValuationReceivedAt] = useState(0)
     const [positions, setPositions] =
         useState<PositionMarketResponse[]>([])
 
@@ -165,6 +167,7 @@ function DashboardPage() {
         setEmptyPortfolio(null)
         setSelectedPortfolioId(portfolioId)
         saveSelectedPortfolioId(portfolioId)
+        setAccountingCost(null)
         setPositions([])
 
         setIncomes([])
@@ -188,7 +191,14 @@ function DashboardPage() {
         try {
             await loadDashboardData(portfolioId, historySelection, returnSelection, data => {
                 if (version !== loadVersion.current) return
-                if (data.positions) setPositions(data.positions.data ?? [])
+                if (data.accounting) {
+                    const open = data.accounting.data?.filter(p => p.quantity > 0)
+                    setAccountingCost(open?.reduce((sum, p) => sum + p.totalCost, 0) ?? null)
+                }
+                if (data.positions) {
+                    setValuationReceivedAt(Date.now())
+                    setPositions(data.positions.data ?? [])
+                }
                 if (data.incomes) setIncomes(data.incomes.data ?? [])
                 if (data.realized) setRealizedResults(data.realized.data ?? [])
                 if (data.history) setPortfolioHistory(data.history.data)
@@ -273,6 +283,7 @@ function DashboardPage() {
                     await handlePortfolioChange(remaining[0].id)
                 } else {
                     setSelectedPortfolioId(null)
+                    setAccountingCost(null)
                     setPositions([])
 
                     setIncomes([])
@@ -557,7 +568,7 @@ function DashboardPage() {
         lastTwelveMonthsReturns?.totalReturn == null ? null : lastTwelveMonthsReturns.totalReturn * 100
 
 
-    const monthlyReturnRows = (() => {
+    const monthlyReturnRows = useMemo(() => {
 
         if (!totalPortfolioReturns || totalPortfolioReturns.points.length === 0) {
             return []
@@ -615,11 +626,16 @@ function DashboardPage() {
                 accumulatedReturn: data.accumulatedFactor - 1,
             }))
             .sort((a, b) => b.year - a.year)
-    })()
+    }, [totalPortfolioReturns])
 
     const valuation = summarizeValuations(positions)
     const totalCurrentValue = valuation.value
-    const totalCost = valuation.totalCost
+    // When valuations arrive, use the cost from that same accounting snapshot.
+    const valued = !pendingSections.positions && !issues.positions
+    const totalCost = valued ? valuation.totalCost : accountingCost
+    const staleQuotes = positions.filter(p => p.source === 'Brapi' && p.referenceTime &&
+        (p.reason || valuationReceivedAt - Date.parse(p.referenceTime) > 24 * 60 * 60 * 1000))
+    const oldestReference = staleQuotes.map(p => p.referenceTime!).sort()[0]
     const totalProfitLoss = valuation.profit
     const profitabilityPercent = valuation.percent
 
@@ -741,8 +757,9 @@ function DashboardPage() {
     const lastMonthWeightedReturn = lastMonthReturns?.totalReturn == null
         ? confirmedMonthComparison?.portfolioReturnPercent ?? null
         : lastMonthReturns.totalReturn * 100
-    const visibleIssues: DashboardIssues = monthRecoveredFromComparison
-        ? { ...issues, month: null } : issues
+    const visibleIssues: DashboardIssues = { ...issues }
+    if (monthRecoveredFromComparison) visibleIssues.month = null
+    if (valued) visibleIssues.accounting = null
 
 
     if (loading && portfolios.length === 0) {
@@ -918,14 +935,15 @@ function DashboardPage() {
                             <article className="dashboard-metric-card">
 
                                 <span>
-                                    {valuation.partial ? 'Patrimônio parcialmente avaliado' : 'Patrimônio atual'}
+                                    {valuation.partial ? 'Patrimônio parcialmente avaliado' : oldestReference ? 'Último patrimônio avaliado' : 'Patrimônio atual'}
                                 </span>
 
                                 <strong>{metricValue('positions', formatCurrency(totalCurrentValue))}</strong>
 
                                 <small>
-                                    {valuation.partial ? 'Subtotal das posições avaliadas. Custo sem avaliação: ' + formatCurrency(valuation.missingCost) : 'Valor atual das posições'}
+                                    {valuation.partial ? 'Subtotal das posições avaliadas. Custo sem avaliação: ' + formatCurrency(valuation.missingCost) : oldestReference ? 'Últimos preços disponíveis' : 'Valor atual das posições'}
                                     {valuation.estimated && ' • Inclui remuneração contratual estimada.'}
+                                    {oldestReference && <> • Cotações defasadas ({staleQuotes.length}). Referência mais antiga em {new Date(oldestReference).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.</>}
                                 </small>
 
                             </article>
@@ -978,7 +996,7 @@ function DashboardPage() {
                                     Custo investido
                                 </span>
 
-                                <strong>{metricValue('positions', formatCurrency(totalCost))}</strong>
+                                <strong>{valued ? formatCurrency(totalCost) : metricValue('accounting', formatCurrency(totalCost))}</strong>
 
                                 <small>
                                     Capital das posições atuais

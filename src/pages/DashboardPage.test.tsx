@@ -43,7 +43,7 @@ beforeEach(() => {
         if (url === '/market/ticker') data = { items: [], fetchedAt: recentIso }
         else if (url === '/portfolios') data = [portfolio]
         else if (url.startsWith('/transactions/portfolio/')) data = populated ? [{ ...transaction, portfolioId: id }] : []
-        else if (url.endsWith('/positions/valuations')) data = populated ? [position] : []
+        else if (url.endsWith('/positions') || url.endsWith('/positions/valuations')) data = populated ? [position] : []
         else if (url.endsWith('/incomes') || url.includes('/incomes/portfolio/')) data = []
         else if (url.startsWith('/expected-incomes/portfolio/')) data = []
         else if (url.endsWith('/realized-results')) data = []
@@ -412,10 +412,48 @@ describe('Dashboard data availability', () => {
         await screen.findByText('Patrimônio atual', { exact: true })
         await waitFor(() => expect(card('Proventos recebidos').textContent).toContain('0,00'))
         expect(card('Patrimônio atual').textContent).toContain('Carregando...')
+        expect(card('Custo investido').textContent).toContain('1.000,00')
         expect(card('Patrimônio atual').textContent).not.toContain('0,00')
         expect(screen.queryByText(/Esta carteira ainda/)).toBeNull()
         await act(async () => resolvePositions([position]))
         expect(card('Patrimônio atual').textContent).toContain('1.000,00')
+    })
+
+    it('ignores delayed costs and prices after a portfolio switch and correlates each opening separately', async () => {
+        populated = true
+        let release!: (data: unknown) => void
+        const delayed = new Promise(resolve => { release = resolve })
+        override = url => {
+            if (url === '/portfolios') return [portfolio, { ...portfolio, id: 2, name: 'Nova' }]
+            if (url.startsWith('/portfolios/1/positions')) return delayed
+            if (url === '/portfolios/2/positions/valuations') throw httpError(503)
+            if (url === '/portfolios/2/positions') return [{ ...position, totalCost: 321 }, { ...position, quantity: 0 }]
+            return unchanged
+        }
+        open()
+        await waitFor(() => expect(card('Custo investido').textContent).toContain('Carregando'))
+        fireEvent.click(screen.getByRole('button', { name: 'Carteira' }))
+        fireEvent.click(screen.getByRole('button', { name: 'Selecionar Nova' }))
+        await waitFor(() => expect(card('Custo investido').textContent).toContain('321,00'))
+        await act(async () => release([position]))
+        expect(card('Custo investido').textContent).toContain('321,00')
+        expect(card('Patrimônio atual').textContent).toContain('Indisponível')
+        const traces = (id: number) => new Set(vi.mocked(api.get).mock.calls
+            .filter(([url]) => url.startsWith('/portfolios/' + id + '/') && /positions|returns|history|benchmark-comparison/.test(url))
+            .map(([, config]) => config?.headers?.['X-Dashboard-Trace']))
+        expect(traces(1).size).toBe(1)
+        expect(traces(1).has(undefined)).toBe(false)
+        expect(traces(2)).not.toEqual(traces(1))
+    })
+
+    it('labels the last dated price instead of presenting a stale valuation as current', async () => {
+        populated = true
+        override = url => url.endsWith('/positions/valuations') ? [{ ...position, source: 'Brapi',
+            referenceTime: '2026-01-05T16:00:00Z', reason: 'Cotação defasada.' }] : unchanged
+        open()
+        await screen.findByText('Último patrimônio avaliado')
+        expect(card('Último patrimônio avaliado').textContent).toContain('05/01/2026')
+        expect(card('Último patrimônio avaliado').textContent).toContain('defasadas')
     })
 
     it('ignores a late response belonging to the previous portfolio', async () => {

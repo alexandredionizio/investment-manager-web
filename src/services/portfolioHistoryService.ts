@@ -10,6 +10,7 @@ export async function findPortfolioHistory(
     period: PortfolioHistoryPeriod,
     startDate?: string,
     endDate?: string,
+    trace?: string,
 ): Promise<PortfolioHistoryResponse> {
 
     const params: {
@@ -30,6 +31,7 @@ export async function findPortfolioHistory(
             `/portfolios/${portfolioId}/history`,
             {
                 params,
+                headers: trace ? { 'X-Dashboard-Trace': trace } : undefined,
             },
         )
 

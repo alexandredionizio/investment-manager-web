@@ -1,7 +1,7 @@
 import { isAxiosError } from 'axios'
 import { findAllPortfolios } from './portfolioService'
 import { findTransactionsByPortfolio } from './transactionService'
-import { findMarketPositions } from './positionService'
+import { findMarketPositions, findPositions } from './positionService'
 import { findIncomesByPortfolio } from './incomeService'
 import { findRealizedResultsByPortfolio } from './realizedResultService'
 import { findPortfolioHistory } from './portfolioHistoryService'
@@ -93,6 +93,7 @@ export const findDashboardComparison = (...args: Parameters<typeof findBenchmark
 type SectionResult<T> = { data: T | null; issue: string | null }
 export type DashboardData = {
     transactions: SectionResult<Awaited<ReturnType<typeof findTransactionsByPortfolio>>>
+    accounting: SectionResult<Awaited<ReturnType<typeof findPositions>>>
     positions: SectionResult<Awaited<ReturnType<typeof findMarketPositions>>>
     incomes: SectionResult<Awaited<ReturnType<typeof findIncomesByPortfolio>>>
     realized: SectionResult<Awaited<ReturnType<typeof findRealizedResultsByPortfolio>>>
@@ -103,7 +104,7 @@ export type DashboardData = {
     month: SectionResult<Awaited<ReturnType<typeof findPortfolioReturns>>>
 }
 
-export const dashboardSectionKeys = ['transactions', 'positions', 'incomes', 'realized', 'history', 'comparison', 'total', 'year', 'month'] as const
+export const dashboardSectionKeys = ['transactions', 'accounting', 'positions', 'incomes', 'realized', 'history', 'comparison', 'total', 'year', 'month'] as const
 
 type PeriodSelection = { period: PortfolioHistoryPeriod; startDate?: string; endDate?: string }
 export async function loadDashboardData(
@@ -118,23 +119,25 @@ export async function loadDashboardData(
         return result
     }
     // Each metric keeps its own failure. Authorization failures still reject the whole load.
-    const [transactions, positions, incomes, realized, historyData, comparisonData, total, year, month] = await Promise.all([
+    const trace = globalThis.crypto?.randomUUID?.()
+    const [transactions, accounting, positions, incomes, realized, historyData, comparisonData, total, year, month] = await Promise.all([
         publish('transactions', section(findTransactionsByPortfolio(portfolioId), rows(value => fields(['id', 'portfolioId', 'assetId', 'quantity'], ['type'])(value)
             && object(value) && value.portfolioId === portfolioId && date(value.transactionDate) && ['BUY', 'SELL'].includes(String(value.type))))),
-        publish('positions', section(findMarketPositions(portfolioId), rows(validValuation))),
+        publish('accounting', section(findPositions(portfolioId, trace), rows(fields(['assetId', 'quantity', 'averagePrice', 'totalCost'], ['assetTicker'])))),
+        publish('positions', section(findMarketPositions(portfolioId, trace), rows(validValuation))),
         publish('incomes', section(findIncomesByPortfolio(portfolioId), rows(value => fields(['totalAmount'])(value) && object(value) && typeof value.received === 'boolean'))),
         publish('realized', section(findRealizedResultsByPortfolio(portfolioId), rows(fields(['realizedProfitLoss'])))),
-        publish('history', section(findDashboardHistory(portfolioId, historySelection.period, historySelection.startDate, historySelection.endDate), value => range(value) && value.portfolioId === portfolioId)),
-        publish('comparison', section(findDashboardComparison(portfolioId, returnSelection.period, returnSelection.startDate, returnSelection.endDate), comparison)),
-        publish('total', section(findPortfolioReturns(portfolioId, 'ALL'), value => returns(value) && object(value) && value.portfolioId === portfolioId)),
-        publish('year', section(findPortfolioReturns(portfolioId, 'ONE_YEAR'), value => returns(value) && object(value) && value.portfolioId === portfolioId)),
-        publish('month', section(findPortfolioReturns(portfolioId, 'ONE_MONTH'), value => returns(value) && object(value) && value.portfolioId === portfolioId)),
+        publish('history', section(findDashboardHistory(portfolioId, historySelection.period, historySelection.startDate, historySelection.endDate, trace), value => range(value) && value.portfolioId === portfolioId)),
+        publish('comparison', section(findDashboardComparison(portfolioId, returnSelection.period, returnSelection.startDate, returnSelection.endDate, trace), comparison)),
+        publish('total', section(findPortfolioReturns(portfolioId, 'ALL', undefined, undefined, trace), value => returns(value) && object(value) && value.portfolioId === portfolioId)),
+        publish('year', section(findPortfolioReturns(portfolioId, 'ONE_YEAR', undefined, undefined, trace), value => returns(value) && object(value) && value.portfolioId === portfolioId)),
+        publish('month', section(findPortfolioReturns(portfolioId, 'ONE_MONTH', undefined, undefined, trace), value => returns(value) && object(value) && value.portfolioId === portfolioId)),
     ])
-    return { transactions, positions, incomes, realized, history: historyData, comparison: comparisonData, total, year, month }
+    return { transactions, accounting, positions, incomes, realized, history: historyData, comparison: comparisonData, total, year, month }
 }
 
 export type DashboardIssues = Partial<Record<keyof DashboardData, string | null>>
 export const dashboardSectionLabels: Record<keyof DashboardIssues, string> = {
-    transactions: 'Transações', positions: 'Posições e patrimônio', incomes: 'Proventos', realized: 'Resultado realizado',
+    transactions: 'Transações', accounting: 'Custo investido', positions: 'Posições e patrimônio', incomes: 'Proventos', realized: 'Resultado realizado',
     history: 'Histórico', comparison: 'Comparação de rentabilidade', total: 'Rentabilidade total', year: 'Rentabilidade em 12 meses', month: 'Rentabilidade no mês',
 }
