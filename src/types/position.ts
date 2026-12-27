@@ -6,7 +6,17 @@ export interface PositionResponse {
     totalCost: number
 }
 
+export interface IndicativePrice {
+    unitPrice: number
+    value: number
+    source: string
+    sessionDate?: string | null
+    fetchedAt?: string | null
+}
+
 export interface PositionMarketResponse {
+    quoteStatus?: 'CURRENT' | 'STALE' | 'INDICATIVE' | 'UNAVAILABLE'
+    indicative?: IndicativePrice | null
     assetId: number
     assetTicker: string
     quantity: number
@@ -16,6 +26,8 @@ export interface PositionMarketResponse {
     assetType?: import('./asset').AssetType
     valuationStatus?: 'AVAILABLE' | 'ESTIMATED' | 'UNAVAILABLE'
     valuationMethod?: 'MARKET' | 'CONTRACTUAL' | null
+    sessionDate?: string | null
+    fetchedAt?: string | null
     referenceTime?: string | null
     source?: string | null
     reason?: string | null

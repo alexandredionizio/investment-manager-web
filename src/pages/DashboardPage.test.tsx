@@ -106,8 +106,8 @@ describe('IM-063: coherent return cards', () => {
         override = (url, config) => {
             if (url.endsWith('/returns') && config?.params?.period === 'ONE_MONTH') throw httpError(502)
             if (url.endsWith('/benchmark-comparison')) return [
-                { date: startIso, portfolioReturn: 0, cdiReturn: null, ibovReturn: null },
-                { date: recentIso, portfolioReturn: 0.1047042827, cdiReturn: null, ibovReturn: null },
+                { date: startIso, portfolioReturn: 0, originalPortfolioReturn: 0.02, cdiReturn: null, ibovReturn: null },
+                { date: recentIso, portfolioReturn: 0.0830434144, originalPortfolioReturn: 0.1047042827, cdiReturn: null, ibovReturn: null },
             ]
             return unchanged
         }
@@ -116,6 +116,28 @@ describe('IM-063: coherent return cards', () => {
         await waitFor(() => expect(card('Último mês').textContent).toContain('+10,47%'))
         expect(card('Último mês').textContent).toContain('Confirmada pela série da carteira')
         expect(screen.queryByText(/Rentabilidade no mês:.*Dados de mercado temporariamente indisponíveis/)).toBeNull()
+    })
+
+    it.each([
+        ['AVAILABLE', 'AVAILABLE'], ['AVAILABLE', 'NO_BASE'],
+        ['PENDING', 'AVAILABLE'], ['PROVIDER_UNAVAILABLE', 'GAP'],
+    ])('keeps the portfolio when CDI is %s and IBOV is %s', async (cdiStatus, ibovStatus) => {
+        populated = true
+        override = url => url.endsWith('/benchmark-comparison') ? [{
+            date: recentIso, portfolioReturn: 0, originalPortfolioReturn: 0.02, portfolioIncomplete: true,
+            cdiStatus, ibovStatus, cdiReturn: cdiStatus === 'AVAILABLE' ? 0 : null,
+            ibovReturn: ibovStatus === 'AVAILABLE' ? 0 : null,
+        }] : unchanged
+        open()
+        await ready()
+        expect(await screen.findByText(/Base de 0,00%/)).toBeTruthy()
+        expect(screen.getByText(/Carteira parcial/)).toBeTruthy()
+        const section = within(screen.getByRole('heading', { name: 'Rentabilidade ponderada' }).closest('section')!)
+        expect(section.getByTestId('chart').textContent).toContain('"portfolioReturnPercent":0')
+        expect(Boolean(section.queryByText(/CDI indisponível/))).toBe(cdiStatus !== 'AVAILABLE')
+        expect(Boolean(section.queryByText(/IBOV indisponível/))).toBe(ibovStatus !== 'AVAILABLE')
+        if (cdiStatus === 'PENDING') expect(section.getByText(/sincronização pendente/)).toBeTruthy()
+        if (ibovStatus === 'GAP') expect(section.getByText(/lacuna no histórico/)).toBeTruthy()
     })
 
     it('does not fabricate 1M from a comparison series starting late', async () => {
@@ -444,6 +466,60 @@ describe('Dashboard data availability', () => {
         expect(traces(1).size).toBe(1)
         expect(traces(1).has(undefined)).toBe(false)
         expect(traces(2)).not.toEqual(traces(1))
+    })
+
+    it('compara as duas avaliações preservando a base datada e as duas fontes', async () => {
+        populated = true
+        override = url => url.endsWith('/positions/valuations') ? [{
+            ...position, assetType: 'ETF', assetTicker: 'IVVB11', quoteStatus: 'STALE',
+            valuationMethod: 'MARKET', valuationStatus: 'AVAILABLE', source: 'B3 COTAHIST', sessionDate: '2026-11-13',
+            indicative: { source: 'Brapi pública', unitPrice: 10.12, value: 1012, fetchedAt: '2026-12-24T13:00:00Z' },
+        }] : unchanged
+        open()
+        await screen.findByText('Patrimônio indicativo')
+        const comparison = card('Patrimônio indicativo')
+        fireEvent.click(comparison.querySelector('summary')!)
+        expect(card('Último patrimônio avaliado').textContent).toContain('1.000,00')
+        expect(comparison.textContent).toContain('1.012,00')
+        expect(comparison.textContent).toMatch(/Diferença indicativa.\D+12,00/)
+        expect(comparison.textContent).toContain('B3 COTAHIST · Pregão de 13/11/2026')
+        expect(comparison.textContent).toMatch(/Brapi pública.*Coleta em 24.12.2026/)
+    })
+
+    it('identifica o preço indicativo e separa a coleta do fechamento', async () => {
+        populated = true
+        override = url => url.endsWith('/positions/valuations') ? [{ ...position, assetType: 'ETF', assetTicker: 'IVVB11',
+            valuationMethod: 'MARKET', valuationStatus: 'AVAILABLE', source: 'Brapi pública', sessionDate: null,
+            fetchedAt: '2026-12-24T13:00:00Z' }] : unchanged
+        open()
+        await screen.findByText('Patrimônio indicativo')
+        expect(card('Patrimônio indicativo').textContent).toContain('Data do fechamento não informada para IVVB11')
+        fireEvent.click(screen.getByRole('button', { name: 'Expandir todas' }))
+        expect(await screen.findByText(/Brapi pública.*Coleta em 24.12.2026/)).toBeTruthy()
+        expect(screen.queryByText(/Pregão de 24.12.2026/)).toBeNull()
+    })
+
+    it('suspende os cartões e o mês com lacuna sem apagar o custo', async () => {
+        populated = true
+        override = url => url.endsWith('/returns') ? { portfolioId: 1, startDate: '2026-09-01', endDate: '2026-09-12',
+            incomplete: true, totalReturn: 0.56, points: [{ ...point, date: '2026-09-12', dailyReturn: 0.56 }] } : unchanged
+        open()
+        await ready()
+        expect(card('Último mês').textContent).toContain('Intervalo confirmado de 01/09/2026 a 12/09/2026')
+        expect(card('Últimos 12 meses').textContent).not.toContain('56,00%')
+        expect(card('Custo investido').textContent).toContain('1.000,00')
+        expect(screen.getByText(/O mês incompleto foi omitido/)).toBeTruthy()
+    })
+
+    it('descarta respostas de avaliação após sair do Dashboard', async () => {
+        let finish!: (rows: unknown[]) => void
+        populated = true
+        override = url => url.endsWith('/positions/valuations') ? new Promise(resolve => { finish = resolve }) : unchanged
+        const view = open()
+        await waitFor(() => expect(card('Custo investido').textContent).toContain('1.000,00'))
+        view.unmount()
+        await act(async () => { finish([{ ...position, assetTicker: 'SECRET11' }]) })
+        expect(document.body.textContent).not.toContain('SECRET11')
     })
 
     it('labels the last dated price instead of presenting a stale valuation as current', async () => {

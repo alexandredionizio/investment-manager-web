@@ -29,11 +29,25 @@ const returns: Validator = value => range(value) && nullableNumber(value.totalRe
 const history: Validator = value => range(value)
     && typeof value.period === 'string' && ['DAILY', 'WEEKLY', 'MONTHLY'].includes(String(value.granularity))
     && rows(point => object(point) && date(point.date) && number(point.value))(value.points)
+const validObservation = (value: unknown, status: unknown) => nullableNumber(value)
+    && (status === undefined || (value === null
+        ? typeof status === 'string' && ['NO_BASE', 'GAP', 'PENDING', 'PROVIDER_UNAVAILABLE'].includes(status)
+        : status === 'AVAILABLE'))
+
 const comparison: Validator = rows(point => object(point) && date(point.date)
-    && number(point.portfolioReturn) && nullableNumber(point.cdiReturn) && nullableNumber(point.ibovReturn))
+    && number(point.portfolioReturn) && validObservation(point.cdiReturn, point.cdiStatus)
+    && validObservation(point.ibovReturn, point.ibovStatus)
+    && (point.portfolioIncomplete === undefined || typeof point.portfolioIncomplete === 'boolean')
+    && (point.originalPortfolioReturn === undefined
+        ? point.cdiStatus === undefined && point.ibovStatus === undefined
+        : number(point.originalPortfolioReturn)))
 
 export const validValuation: Validator = value => fields(['assetId', 'quantity', 'averagePrice', 'totalCost'], ['assetTicker'])(value)
     && object(value)
+    && (value.quoteStatus === undefined
+        || (value.valuationStatus === 'UNAVAILABLE'
+            ? value.quoteStatus === 'INDICATIVE' || value.quoteStatus === 'UNAVAILABLE'
+            : value.quoteStatus === 'CURRENT' || value.quoteStatus === 'STALE'))
     && (value.valuationStatus === 'UNAVAILABLE'
         ? ['currentPrice', 'currentValue', 'profitLoss', 'profitabilityPercent'].every(key => value[key] === null)
             && typeof value.reason === 'string'

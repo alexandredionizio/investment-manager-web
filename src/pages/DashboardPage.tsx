@@ -20,7 +20,8 @@ import Header from '../components/Header'
 import { AssetClassFilter } from '../components/AssetClassFilter'
 import { DashboardIssuesSummary } from '../components/DashboardIssuesSummary'
 import { MarketTicker } from '../components/MarketTicker'
-import { summarizeValuations, benchmarkAvailability } from '../services/valuation'
+import { IndicativeComparison } from '../components/IndicativeComparison'
+import { summarizeValuations, benchmarkAvailability, separateIndicative } from '../services/valuation'
 
 import {
     findDashboardPortfolios, findDashboardHistory as findPortfolioHistory,
@@ -73,7 +74,6 @@ function DashboardPage() {
         useState<number | null>(null)
 
     const [accountingCost, setAccountingCost] = useState<number | null>(null)
-    const [valuationReceivedAt, setValuationReceivedAt] = useState(0)
     const [positions, setPositions] =
         useState<PositionMarketResponse[]>([])
 
@@ -196,8 +196,7 @@ function DashboardPage() {
                     setAccountingCost(open?.reduce((sum, p) => sum + p.totalCost, 0) ?? null)
                 }
                 if (data.positions) {
-                    setValuationReceivedAt(Date.now())
-                    setPositions(data.positions.data ?? [])
+                    setPositions((data.positions.data ?? []).map(separateIndicative))
                 }
                 if (data.incomes) setIncomes(data.incomes.data ?? [])
                 if (data.realized) setRealizedResults(data.realized.data ?? [])
@@ -561,11 +560,27 @@ function DashboardPage() {
         }
     }
 
+    function gap(series: PortfolioReturnResponse | null) {
+        if (!series?.incomplete) return null
+        const reasons = {
+            PUBLICATION_PENDING: 'Publicação pendente',
+            SESSION_MISSING: 'Pregão sem cobertura confirmada',
+            ASSET_MISSING: 'Ativo sem cotação no pregão',
+            SUSPENDED: 'Negociação suspensa',
+            NO_TRADE: 'Ativo sem negociação',
+        }
+        const stop = series.interruption
+        return 'Histórico incompleto. Intervalo confirmado de '
+            + series.startDate.split('-').reverse().join('/') + ' a ' + series.endDate.split('-').reverse().join('/') + '.'
+            + (stop && reasons[stop.reason] && typeof stop.date === 'string'
+                ? ' ' + reasons[stop.reason] + ' em ' + stop.date.split('-').reverse().join('/') + '.' : '')
+    }
+
     const totalWeightedReturn =
-        totalPortfolioReturns?.totalReturn == null ? null : totalPortfolioReturns.totalReturn * 100
+        totalPortfolioReturns?.incomplete || totalPortfolioReturns?.totalReturn == null ? null : totalPortfolioReturns.totalReturn * 100
 
     const lastTwelveMonthsWeightedReturn =
-        lastTwelveMonthsReturns?.totalReturn == null ? null : lastTwelveMonthsReturns.totalReturn * 100
+        lastTwelveMonthsReturns?.incomplete || lastTwelveMonthsReturns?.totalReturn == null ? null : lastTwelveMonthsReturns.totalReturn * 100
 
 
     const monthlyReturnRows = useMemo(() => {
@@ -589,6 +604,8 @@ function DashboardPage() {
         let accumulatedFactor = 1
 
         for (const point of points) {
+            // An unfinished month cannot be shown as a completed monthly factor.
+            if (totalPortfolioReturns.incomplete && point.date.slice(0, 7) === totalPortfolioReturns.endDate.slice(0, 7)) continue
 
             const [yearText, monthText] = point.date.split('-')
             const year = Number(yearText)
@@ -629,12 +646,14 @@ function DashboardPage() {
     }, [totalPortfolioReturns])
 
     const valuation = summarizeValuations(positions)
+    const missing = positions.filter(p => p.valuationStatus === 'UNAVAILABLE' || p.currentValue === null)
+    const staleCount = positions.filter(p => p.quoteStatus === 'STALE').length
+    const sessions = positions.flatMap(p => p.sessionDate ? [p.sessionDate] : []).sort()
     const totalCurrentValue = valuation.value
     // When valuations arrive, use the cost from that same accounting snapshot.
     const valued = !pendingSections.positions && !issues.positions
     const totalCost = valued ? valuation.totalCost : accountingCost
-    const staleQuotes = positions.filter(p => p.source === 'Brapi' && p.referenceTime &&
-        (p.reason || valuationReceivedAt - Date.parse(p.referenceTime) > 24 * 60 * 60 * 1000))
+    const staleQuotes = positions.filter(p => !p.quoteStatus && p.source === 'Brapi' && p.referenceTime && p.reason)
     const oldestReference = staleQuotes.map(p => p.referenceTime!).sort()[0]
     const totalProfitLoss = valuation.profit
     const profitabilityPercent = valuation.percent
@@ -736,10 +755,16 @@ function DashboardPage() {
     const comparisonChartData = chartDataInRange(benchmarkComparison, comparisonRange).map(point => ({
         ...point,
         portfolioReturnPercent: point.portfolioReturn * 100,
+        originalPercent: (point.originalPortfolioReturn ?? point.portfolioReturn) * 100,
         cdiReturnPercent: point.cdiReturn === null ? null : point.cdiReturn * 100,
         ibovReturnPercent: point.ibovReturn === null ? null : point.ibovReturn * 100,
     }))
     const historyChartData = chartDataInRange(portfolioHistory?.points ?? [], historyRange)
+    const hasCdi = comparisonChartData.some(p => p.cdiReturn !== null)
+    const hasIbov = comparisonChartData.some(p => p.ibovReturn !== null)
+    const cdiNotice = benchmarkAvailability(comparisonChartData.map(p => p.cdiReturn), 'CDI', comparisonChartData.map(p => p.cdiStatus))
+    const ibovNotice = benchmarkAvailability(comparisonChartData.map(p => p.ibovReturn), 'IBOV', comparisonChartData.map(p => p.ibovStatus))
+    const comparisonIncomplete = comparisonChartData.some(p => p.portfolioIncomplete)
     const comparisonAxisRange = observedAxisRange(comparisonChartData, comparisonRange)
     const historyAxisRange = observedAxisRange(historyChartData, historyRange)
     // The comparison API computes its portfolio series from the same return service.
@@ -750,12 +775,14 @@ function DashboardPage() {
         && !issues.comparison && !pendingSections.comparison && !returnLoading
         && comparisonRange != null && comparisonChartData.length > 0
         && comparisonChartData[0].timestamp <= comparisonRange.start + 86400000
-        && comparisonChartData.every(point => Number.isFinite(point.portfolioReturnPercent))
+        && comparisonChartData[comparisonChartData.length - 1].timestamp >= comparisonRange.end - 86400000
+        && !lastMonthReturns?.incomplete
+        && !comparisonIncomplete && comparisonChartData.every(point => Number.isFinite(point.originalPercent))
         ? comparisonChartData[comparisonChartData.length - 1] : null
     const monthRecoveredFromComparison = lastMonthReturns?.totalReturn == null
         && confirmedMonthComparison !== null
-    const lastMonthWeightedReturn = lastMonthReturns?.totalReturn == null
-        ? confirmedMonthComparison?.portfolioReturnPercent ?? null
+    const lastMonthWeightedReturn = lastMonthReturns?.incomplete ? null : lastMonthReturns?.totalReturn == null
+        ? confirmedMonthComparison?.originalPercent ?? null
         : lastMonthReturns.totalReturn * 100
     const visibleIssues: DashboardIssues = { ...issues }
     if (monthRecoveredFromComparison) visibleIssues.month = null
@@ -935,13 +962,16 @@ function DashboardPage() {
                             <article className="dashboard-metric-card">
 
                                 <span>
-                                    {valuation.partial ? 'Patrimônio parcialmente avaliado' : oldestReference ? 'Último patrimônio avaliado' : 'Patrimônio atual'}
+                                    {valuation.partial ? 'Patrimônio parcialmente avaliado' : oldestReference || sessions.length ? 'Último patrimônio avaliado' : 'Patrimônio atual'}
                                 </span>
 
                                 <strong>{metricValue('positions', formatCurrency(totalCurrentValue))}</strong>
 
                                 <small>
-                                    {valuation.partial ? 'Subtotal das posições avaliadas. Custo sem avaliação: ' + formatCurrency(valuation.missingCost) : oldestReference ? 'Últimos preços disponíveis' : 'Valor atual das posições'}
+                                    {valuation.partial ? 'Subtotal das posições avaliadas. Custo sem avaliação: ' + formatCurrency(valuation.missingCost) : oldestReference || sessions.length ? 'Últimos preços disponíveis' : 'Valor atual das posições'}
+                                    {missing.length > 0 && ' · Sem preço para ' + missing.map(p => p.assetTicker).join(', ')}
+                                    {staleCount > 0 && ' · Cotações defasadas (' + staleCount + ')'}
+                                    {sessions.length > 0 && ' · Pregão mais antigo em ' + sessions[0].split('-').reverse().join('/')}
                                     {valuation.estimated && ' • Inclui remuneração contratual estimada.'}
                                     {oldestReference && <> • Cotações defasadas ({staleQuotes.length}). Referência mais antiga em {new Date(oldestReference).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.</>}
                                 </small>
@@ -985,7 +1015,7 @@ function DashboardPage() {
                                 <strong className={returnClass(profitabilityPercent, 'positions')}>{returnValue('positions', profitabilityPercent)}</strong>
 
                                 <small>
-                                    Variação das posições atuais sobre o custo
+                                    {valuation.partial ? 'Variação sobre o custo das posições avaliadas' : 'Variação das posições atuais sobre o custo'}
                                 </small>
 
                             </article>
@@ -1037,7 +1067,7 @@ function DashboardPage() {
                                     </strong>
 
                                     <small>
-                                        Desde o primeiro lançamento da carteira
+                                        {gap(totalPortfolioReturns) ?? 'Desde o primeiro lançamento da carteira'}
                                     </small>
 
                                 </article>
@@ -1053,7 +1083,7 @@ function DashboardPage() {
                                     </strong>
 
                                     <small>
-                                        Rentabilidade ponderada no período
+                                        {gap(lastTwelveMonthsReturns) ?? 'Rentabilidade ponderada no período'}
                                     </small>
 
                                 </article>
@@ -1069,7 +1099,7 @@ function DashboardPage() {
                                     </strong>
 
                                     <small>
-                                        Rentabilidade ponderada no período
+                                        {gap(lastMonthReturns) ?? 'Rentabilidade ponderada no período'}
                                         {monthRecoveredFromComparison && ' · Confirmada pela série da carteira até ' + fullDateLabel(confirmedMonthComparison!.timestamp)}
                                     </small>
 
@@ -1077,7 +1107,7 @@ function DashboardPage() {
 
 
                         </div>
-
+                        {valued && <IndicativeComparison key={selectedPortfolioId} positions={positions} />}
                         </div>
 
                         <div className="dashboard-charts-grid" aria-label="Gráficos de desempenho da carteira">
@@ -1175,11 +1205,18 @@ function DashboardPage() {
 
 
 
-                            {benchmarkAvailability(benchmarkComparison.map(p => p.cdiReturn), 'CDI') && <p>{benchmarkAvailability(benchmarkComparison.map(p => p.cdiReturn), 'CDI')}</p>}
-                            {benchmarkAvailability(benchmarkComparison.map(p => p.ibovReturn), 'IBOV') && <p>{benchmarkAvailability(benchmarkComparison.map(p => p.ibovReturn), 'IBOV')}</p>}
+                            {comparisonChartData[0]?.originalPortfolioReturn != null && (
+                                <p>Base de 0,00% em {fullDateLabel(comparisonChartData[0].timestamp)}.
+                                    {hasCdi && ' O CDI usa a taxa do dia útil anterior.'}</p>
+                            )}
+                            {comparisonIncomplete && <p role="status">Carteira parcial. Exibimos apenas o intervalo confirmado.</p>}
+                            {cdiNotice && <p role="status">{cdiNotice}</p>}
+                            {ibovNotice && <p role="status">{ibovNotice}</p>}
                             {comparisonRange && comparisonChartData.length > 0 && (
                                 <p role="status">Período solicitado: {fullDateLabel(comparisonRange.start)} a {fullDateLabel(comparisonRange.end)}. Dados disponíveis: {fullDateLabel(comparisonChartData[0].timestamp)} a {fullDateLabel(comparisonChartData[comparisonChartData.length - 1].timestamp)}.</p>
                             )}
+                            {comparisonRange && comparisonAxisRange && comparisonAxisRange.end < comparisonRange.end &&
+                                <p>Comparação disponível somente até {fullDateLabel(comparisonAxisRange.end)}.</p>}
                             {isPartialCoverage(comparisonRange, comparisonChartData) && (
                                 <p role="status">O histórico de comparação disponível começa em {fullDateLabel(comparisonChartData[0].timestamp)}. O gráfico mostra apenas datas com dados reais, não todo o período solicitado.</p>
                             )}
@@ -1236,12 +1273,12 @@ function DashboardPage() {
                                                 }
                                             />
 
-                                            <Tooltip
+                                            <Tooltip filterNull
                                                 labelFormatter={(_, payload) =>
                                                     payload?.[0]?.payload?.timestamp != null
                                                         ? fullDateLabel(Number(payload[0].payload.timestamp)) : ''
                                                 }
-                                                formatter={(value, name) => [
+                                                formatter={(value, name) => value == null ? null : [
                                                     `${formatPercentage(Number(value))}%`,
                                                     String(name),
                                                 ]}
@@ -1259,7 +1296,7 @@ function DashboardPage() {
                                                 activeDot={{ r: 5 }}
                                             />
 
-                                            <Line
+                                            {hasCdi && <Line
                                                 type="monotone"
                                                 dataKey="cdiReturnPercent"
                                                 connectNulls={false}
@@ -1268,9 +1305,9 @@ function DashboardPage() {
                                                 strokeWidth={2}
                                                 dot={false}
                                                 activeDot={{ r: 4 }}
-                                            />
+                                            />}
 
-                                            <Line
+                                            {hasIbov && <Line
                                                 type="monotone"
                                                 dataKey="ibovReturnPercent"
                                                 connectNulls={false}
@@ -1279,7 +1316,7 @@ function DashboardPage() {
                                                 strokeWidth={2}
                                                 dot={false}
                                                 activeDot={{ r: 4 }}
-                                            />
+                                            />}
                                         </LineChart>
                                     </ResponsiveContainer>
                                 )}
@@ -1410,6 +1447,8 @@ function DashboardPage() {
                                     {historyRange && historyChartData.length > 0 && (
                                         <p role="status">Período solicitado: {fullDateLabel(historyRange.start)} a {fullDateLabel(historyRange.end)}. Dados disponíveis: {fullDateLabel(historyChartData[0].timestamp)} a {fullDateLabel(historyChartData[historyChartData.length - 1].timestamp)}.</p>
                                     )}
+                                    {portfolioHistory && historyRange && Date.parse(portfolioHistory.endDate) < historyRange.end &&
+                                        <p>Histórico incompleto. Última data confirmada em {fullDateLabel(Date.parse(portfolioHistory.endDate))}.</p>}
                                     {isPartialCoverage(historyRange, historyChartData) && (
                                         <p role="status">O histórico patrimonial disponível começa em {fullDateLabel(historyChartData[0].timestamp)}. O gráfico foi ajustado aos dados existentes; não há valores anteriores confirmados.</p>
                                     )}
@@ -1505,6 +1544,7 @@ function DashboardPage() {
                                     </p>
                                 </div>
 
+                                {totalPortfolioReturns?.incomplete && <p role="status">{gap(totalPortfolioReturns)} O mês incompleto foi omitido. Os acumulados vão até o mês anterior.</p>}
                                 {pendingSections.total ? <p role="status">Carregando rentabilidade mensal...</p> : issues.total ? (<p role="alert">{issues.total}</p>) : monthlyReturnRows.length === 0 ? (
                                     <div className="dashboard-history-message">
                                         Nenhuma rentabilidade mensal disponível.

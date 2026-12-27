@@ -36,3 +36,13 @@
   font-weight: 400;
   color: var(--im-muted, #5d7088);
 }
+
+.asset-class-ticker .price-reference {
+  display: block;
+  max-width: min(15rem, 56vw);
+  white-space: normal;
+  margin-top: 4px;
+  color: #526986;
+  line-height: 1.4;
+  font-weight: 400;
+}

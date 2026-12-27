@@ -4,6 +4,7 @@ import type { ClassReturnResponse } from '../services/classReturnService'
 import type { ReactNode } from 'react'
 import type { AssetType } from '../types/asset'
 import type { PositionMarketResponse } from '../types/position'
+import { PriceReference } from './PriceReference'
 import './AssetClassFilter.css'
 
 export type ClassKey = AssetType | 'UNCLASSIFIED'
@@ -115,6 +116,7 @@ export function AssetClassFilter({ positions, portfolioId, renderAssetDetails }:
 
   const [expanded, setExpanded] = useState<ClassKey[]>([])
   const breakdown = classBreakdown(positions)
+  const hasStale = positions.some(p => p.quoteStatus === 'STALE')
   const total = breakdown.every(c => c.value !== null) ? breakdown.reduce((sum, c) => sum + c.value!, 0) : null
   function toggle(key: ClassKey) {
     setExpanded(previous => previous.includes(key) ? previous.filter(v => v !== key) : [...previous, key])
@@ -142,7 +144,7 @@ export function AssetClassFilter({ positions, portfolioId, renderAssetDetails }:
       <div className="asset-class-scroll">
         <table className="asset-class-table">
           <thead>
-            <tr><th scope="col">Classe / Ativo</th><th scope="col">Ativos / Quantidade</th><th scope="col">Preço médio</th><th scope="col">Preço atual</th><th scope="col">Custo total</th><th scope="col">Valor atual</th><th scope="col">Resultado</th><th scope="col" title="Variação das posições atuais em relação ao custo: (valor atual - custo) / custo. Não inclui proventos recebidos.">Variação</th><th scope="col" title="Rentabilidade histórica ponderada, neutralizando compras/vendas e considerando proventos no período selecionado.">Rentabilidade ({returnPeriod === 'ONE_MONTH' ? '1M' : returnPeriod === 'ONE_YEAR' ? '12M' : 'Total'})</th><th scope="col">% carteira</th></tr>
+            <tr><th scope="col">Classe / Ativo</th><th scope="col">Ativos / Quantidade</th><th scope="col">Preço médio</th><th scope="col">{hasStale ? 'Preço de referência' : 'Preço atual'}</th><th scope="col">Custo total</th><th scope="col">{hasStale ? 'Valor avaliado' : 'Valor atual'}</th><th scope="col">Resultado</th><th scope="col" title="Variação das posições atuais em relação ao custo: (valor atual - custo) / custo. Não inclui proventos recebidos.">Variação</th><th scope="col" title="Rentabilidade histórica ponderada, neutralizando compras/vendas e considerando proventos no período selecionado.">Rentabilidade ({returnPeriod === 'ONE_MONTH' ? '1M' : returnPeriod === 'ONE_YEAR' ? '12M' : 'Total'})</th><th scope="col">% carteira</th></tr>
           </thead>
           {breakdown.map(group => {
             const isExpanded = expanded.includes(group.key)
@@ -174,9 +176,7 @@ export function AssetClassFilter({ positions, portfolioId, renderAssetDetails }:
                     <tr key={position.assetId} className="asset-class-position">
                       <th scope="row" className="asset-class-ticker">
                         <strong>{position.assetTicker}</strong>
-                        {position.source === 'Brapi' && position.referenceTime && (
-                          <small> Brapi em {new Date(position.referenceTime).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</small>
-                        )}
+                        {(position.valuationMethod === 'MARKET' || position.source === 'Brapi') && <PriceReference position={position} />}
                         {(position.valuationStatus === 'UNAVAILABLE' || position.source === 'Brapi') && position.reason && (
                           <small className="asset-class-unavailable-reason">{position.reason}</small>
                         )}

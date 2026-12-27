@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { summarizeValuations, benchmarkAvailability } from './valuation'
+import { compareValuations, summarizeValuations, benchmarkAvailability } from './valuation'
 import { validValuation } from './dashboardService'
 import type { PositionMarketResponse } from '../types/position'
 const priced: PositionMarketResponse = { assetId: 1, assetTicker: 'BTC', quantity: 0.1, averagePrice: 100, totalCost: 100,
@@ -7,6 +7,21 @@ const priced: PositionMarketResponse = { assetId: 1, assetTicker: 'BTC', quantit
 const missing: PositionMarketResponse = { ...priced, assetId: 2, assetTicker: 'SOL', totalCost: 500,
     currentPrice: null, currentValue: null, profitLoss: null, profitabilityPercent: null, valuationStatus: 'UNAVAILABLE', reason: 'Sem suporte' }
 describe('valuation consolidation', () => {
+    const indicative = { source: 'Brapi pública', unitPrice: 1500.1, value: 150.01 }
+    it('substitui apenas o preço defasado, sem recalcular o resultado oficial', () => {
+        const rows: PositionMarketResponse[] = [
+            { ...priced, quoteStatus: 'STALE', indicative },
+            { ...priced, assetId: 3, quoteStatus: 'CURRENT', indicative },
+        ]
+        expect(compareValuations(rows)).toEqual({ used: 1, stale: 1, principal: 300, estimate: 300.01, difference: 0.01 })
+        expect(summarizeValuations(rows).profit).toBe(100)
+    })
+    it('não exibe total sem cobertura e só compara duas avaliações completas', () => {
+        const row: PositionMarketResponse = { ...missing, quoteStatus: 'INDICATIVE', indicative }
+        expect(compareValuations([row, priced])).toEqual({ used: 1, stale: 0, principal: null, estimate: 300.01, difference: null })
+        expect(compareValuations([row, missing])).toEqual({ used: 1, stale: 0, principal: null, estimate: null, difference: null })
+        expect(compareValuations([{ ...row, indicative: { ...indicative, unitPrice: -1 } }]).used).toBe(0)
+    })
     it('uses only evaluated costs for the evaluated return and keeps full accounting', () => {
         expect(summarizeValuations([priced, missing])).toEqual({ partial: true, estimated: false, value: 150, profit: 50,
             totalCost: 600, missingCost: 500, percent: 50 })

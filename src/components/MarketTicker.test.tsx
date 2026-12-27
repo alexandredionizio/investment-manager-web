@@ -51,6 +51,21 @@ describe('MarketTicker', () => {
         expect(await screen.findByText('Cotações temporariamente indisponíveis.')).toBeTruthy()
         expect(document.body.textContent).not.toContain('secret')
     })
+    it('separa compra e venda sem inventar variação ou consultar por aba', async () => {
+        vi.useFakeTimers()
+        vi.mocked(getMarketTicker).mockResolvedValue({ onDemand: true, fetchedAt: '', items: [
+            { ...items[2], source: 'HG Brasil', sell: 6.25, changePercent: null },
+        ] })
+        render(<MarketTicker />)
+        await act(async () => { await vi.advanceTimersByTimeAsync(1800000) })
+        const list = screen.getByRole('list')
+        expect(list.textContent).toContain('Compra')
+        expect(list.textContent).toMatch(/Venda.*6,25/)
+        expect(list.textContent).toContain('HG Brasil')
+        expect(list.textContent).not.toContain('%')
+        expect(getMarketTicker).toHaveBeenCalledTimes(1)
+    })
+
     it('refreshes periodically, skips hidden tabs and stops on unmount', async () => {
         vi.useFakeTimers()
         const view = render(<MarketTicker />)
