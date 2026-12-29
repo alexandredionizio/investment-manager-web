@@ -1,0 +1,54 @@
+.ch-page section { background: var(--im-surface); border: 1px solid var(--im-border); border-radius: var(--im-radius); padding: clamp(16px, 2vw, 28px); margin: 20px 0; box-shadow: var(--im-shadow); overflow-wrap: anywhere; }
+.ch-page h2 { margin: 0 0 12px; font-size: 1.2rem; }
+.ch-page p { margin: .65rem 0; color: #435b77; }
+.ch-page [role=alert] { color: var(--im-red); }
+.ch-page a { color: var(--im-primary); }
+.ch-page summary { cursor: pointer; font-weight: 600; margin-block: 14px; }
+.ch-page article { padding: 12px 0; border-bottom: 1px solid var(--im-border); }
+.ch-actions { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; margin: 12px 0; }
+.ch-actions label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
+.ch-actions input { min-width: 0; max-width: 100%; box-sizing: border-box; padding: 10px; }
+.ch-status { display: inline-block; padding: 5px 12px; background: #fff2d9; color: #824400; border-radius: 16px; }
+.ch-status.ok { background: #def7eb; color: #096844; }
+.ch-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px,1fr)); gap: 10px; margin: 20px 0; }
+.ch-metrics div { background: var(--im-bg); padding: 14px 10px; border-radius: 10px; font-size: .88rem; color: #475f7c; }
+.ch-metrics b { display: block; font-size: 1.1rem; margin-top: 6px; color: var(--im-navy); }
+.ch-scroll { overflow: auto; max-height: 350px; }
+.ch-scroll table { width: 100%; text-align: left; white-space: nowrap; }
+.ch-scroll td, .ch-scroll th { padding: 8px; border-bottom: 1px solid var(--im-border); }
+.ch-page button:disabled { opacity: .55; cursor: default; }
+.ch-page .ch-secondary, .ch-upload span { color: #184e80; background: #f0f6fd; border: 1px solid #9fbdd9; border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
+.ch-page .ch-secondary:hover:not(:disabled), .ch-upload:hover span { background: #dfeeff; color: #14375c; }
+.ch-page .ch-years { font-size: .86rem; }
+.ch-years th { color: var(--im-navy); background: var(--im-bg); }
+.ch-years td:first-child, .ch-years th:first-child { position: sticky; left: 0; background: var(--im-surface); }
+.ch-page .ch-years button { font-size: inherit; white-space: nowrap; min-width: 68px; padding: 6px 10px; }
+.ch-years td, .ch-years th { overflow-wrap: normal; }
+.ch-page .ch-scroll { scrollbar-color: #7291ad #eaf1f7; }
+.ch-page section:last-child { max-height: 560px; overflow-y: auto; }
+.ch-actions select { padding: 9px; border-radius: 8px; border: 1px solid #869db5; color: var(--im-navy); background: white; font: inherit; }
+.ch-upload { position: relative; }
+.ch-upload input[type=file] { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
+.ch-upload input:focus-visible + span, .ch-page .ch-accept input:focus-visible { outline: 3px solid #1766c2; outline-offset: 3px; }
+.ch-upload input:disabled + span { opacity: .55; cursor: default; }
+.ch-page .ch-accept { display: flex; align-items: flex-start; gap: 8px; line-height: 1.45; margin: 18px 0; font-weight: 600; cursor: pointer; }
+.ch-page .ch-accept input[type=checkbox] { appearance: auto; flex: 0 0 19px; width: 19px; height: 19px; min-height: 19px; max-height: 19px; padding: 0; margin: 2px 0 0; accent-color: var(--im-primary); box-shadow: none; cursor: pointer; }
+.ch-tags { display: flex; gap: 8px; flex-wrap: wrap; font-size: .9rem; }
+.ch-page .ch-current { border-left: 4px solid #12835b; padding-left: 14px; background: #f7fcfb; }
+.ch-status.neutral { background: #eaf0f6; color: #34506e; }
+.ch-warning, .ch-info { border-radius: 10px; border-left: 4px solid; padding: 16px; margin: 16px 0; }
+.ch-page .ch-warning[role=alert] { background: #fff6e4; color: #784000; }
+.ch-warning p, .ch-info p { color: inherit; }
+.ch-info { color: #124d86; background: #edf6ff; }
+.ch-event.INFO { color: #124d86; }
+.ch-event.WARNING { color: #824400; }
+.ch-event.ERROR { color: #a62036; }
+.ch-dates { padding: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(110px,1fr)); list-style: none; gap: 8px; max-height: 220px; overflow: auto; }
+@media (max-width: 600px) {
+    .ch-page .ch-years button { min-width: 54px; padding: 4px 6px; }
+    .ch-years td:first-child, .ch-years th:first-child { padding-left: 0; }
+    .ch-page .ch-actions { align-items: stretch; flex-direction: column; gap: 10px; }
+    .ch-upload span { text-align: center; }
+    .ch-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .ch-page button { white-space: normal; }
+}

@@ -9,6 +9,7 @@ const PortfolioDetailsPage = lazy(() => import('./pages/PortfolioDetailsPage'))
 const IncomesPage = lazy(() => import('./pages/IncomesPage'))
 const AssetsPage = lazy(() => import('./pages/AssetsPage'))
 const B3ImportPage = lazy(() => import('./pages/B3ImportPage'))
+const CotahistPage = lazy(() => import('./pages/CotahistPage'))
 import ProtectedRoute from './components/ProtectedRoute'
 import './App.css'
 import './styles/tokens.css'
@@ -30,6 +31,7 @@ function App() {
                 <Route path="/incomes" element={<ProtectedRoute><IncomesPage /></ProtectedRoute>} />
                 <Route path="/assets" element={<ProtectedRoute><AssetsPage /></ProtectedRoute>} />
                 <Route path="/import/b3" element={<ProtectedRoute><B3ImportPage /></ProtectedRoute>} />
+                <Route path="/admin/cotahist" element={<ProtectedRoute><CotahistPage /></ProtectedRoute>} />
                 <Route path="/" element={<Navigate to="/login" replace />} />
                 </Routes>
             </Suspense>

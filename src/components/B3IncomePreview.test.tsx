@@ -30,25 +30,46 @@ async function prepareReadyImport() {
 }
 
 describe('IM-054: prévia de proventos B3', () => {
+  it('exige nova conciliação e envia a escolha explícita do rendimento de ação', async () => {
+    await prepareReadyImport()
+    const row = { excelRow: 2, ticker: 'TEST3', assetClass: 'STOCK', assetId: 5, messages: [] }
+    const response = { portfolioId: 3, total: 1, identified: 1, blocked: 1, needsReview: 0 }
+    vi.mocked(reconcileB3Incomes).mockResolvedValueOnce({ ...response,
+      rows: [{ ...row, status: 'BLOCKED', classification: 'REVIEW' }] })
+      .mockResolvedValueOnce({ ...response, blocked: 0, needsReview: 1,
+        rows: [{ ...row, status: 'READY', classification: 'REVIEWED', suggestedType: 'JCP' }] })
+    fireEvent.click(screen.getByRole('button', { name: 'Conferir ativos e duplicidades' }))
+    const choice = await screen.findByLabelText('Classificar linha 2')
+    expect(screen.queryByLabelText('Importar linha 2')).toBeNull()
+    fireEvent.change(choice, { target: { value: 'JCP' } })
+    fireEvent.click(await screen.findByLabelText('Importar linha 2'))
+    fireEvent.click(screen.getByLabelText(/Confirmo os proventos recebidos/))
+    vi.mocked(commitB3Incomes).mockResolvedValueOnce({ imported: 1, totalCredited: 50, incomeIds: [2] })
+    fireEvent.click(screen.getByText('Confirmar importação de 1 provento'))
+    await screen.findByText(/Importação concluída/)
+    expect(commitB3Incomes).toHaveBeenCalledWith(expect.any(File), 3, [
+      { excelRow: 2, confirmAmountDifference: false, reviewedType: 'JCP' }])
+  })
+
   it('mostra o motivo da rejeição junto da confirmação e exige nova confirmação', async () => {
     await prepareReadyImport()
     vi.mocked(commitB3Incomes).mockRejectedValueOnce({ isAxiosError: true,
       response: { status: 409, data: { message: 'Possível pagamento já registrado na linha 3' } } })
-    const button = screen.getByRole('button', { name: 'Confirmar importação de 1 provento(s)' })
+    const button = screen.getByRole('button', { name: 'Confirmar importação de 1 provento' })
     fireEvent.click(button)
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain('Possível pagamento já registrado na linha 3')
     expect(button.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(button.hasAttribute('disabled')).toBe(true)
-    expect(screen.queryByText(/Importação concluída:/)).toBeNull()
+    expect(screen.queryByText(/Importação concluída ·/)).toBeNull()
   })
 
   it('preserva o sucesso da gravação quando a atualização da conferência falha', async () => {
     await prepareReadyImport()
     vi.mocked(commitB3Incomes).mockResolvedValueOnce({ imported: 1, totalCredited: 50, incomeIds: [91] })
     vi.mocked(reconcileB3Incomes).mockRejectedValueOnce(new Error('Falha ao atualizar'))
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar importação de 1 provento(s)' }))
-    expect(await screen.findByText(/Importação concluída: 1 provento/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar importação de 1 provento' }))
+    expect(await screen.findByText(/Importação concluída · 1 provento/)).toBeTruthy()
     expect((await screen.findByRole('alert')).textContent).toContain('Os proventos foram importados')
     expect(screen.queryByRole('button', { name: /Confirmar importação de/ })).toBeNull()
     expect(commitB3Incomes).toHaveBeenCalledOnce()
@@ -86,12 +107,12 @@ describe('IM-054: prévia de proventos B3', () => {
     expect(commitB3Incomes).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Selecionar proventos prontos' }))
     expect((screen.getByRole('checkbox', { name: 'Importar linha 2' }) as HTMLInputElement).checked).toBe(true)
-    expect(screen.getByRole('button', { name: 'Confirmar importação de 1 provento(s)' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Confirmar importação de 1 provento' }).hasAttribute('disabled')).toBe(true)
     fireEvent.click(screen.getByRole('checkbox', { name: /Confirmo os proventos recebidos selecionados/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Limpar seleção' }))
     expect((screen.getByRole('checkbox', { name: 'Importar linha 2' }) as HTMLInputElement).checked).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Selecionar proventos prontos' }))
-    expect(screen.getByRole('button', { name: 'Confirmar importação de 1 provento(s)' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Confirmar importação de 1 provento' }).hasAttribute('disabled')).toBe(true)
     expect(commitB3Incomes).not.toHaveBeenCalled()
   })
   it('exige confirmação da divergência antes de liquidar a previsão pelo crédito efetivo', async () => {
@@ -116,7 +137,7 @@ describe('IM-054: prévia de proventos B3', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Selecionar proventos prontos' }))
     expect((screen.getByRole('checkbox', { name: 'Importar linha 2' }) as HTMLInputElement).checked).toBe(false)
     fireEvent.click(screen.getByRole('checkbox', { name: 'Importar linha 2' }))
-    const confirm = screen.getByRole('button', { name: 'Confirmar importação de 1 provento(s)' })
+    const confirm = screen.getByRole('button', { name: 'Confirmar importação de 1 provento' })
     expect(confirm.hasAttribute('disabled')).toBe(true)
     fireEvent.click(screen.getByRole('checkbox', { name: /Confirmo os proventos recebidos selecionados/ }))
     fireEvent.click(confirm)

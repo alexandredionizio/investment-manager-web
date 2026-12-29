@@ -12,10 +12,13 @@ export async function previewB3Incomes(file: File): Promise<B3IncomePreviewRespo
 }
 
 /** Verifica correspondência por carteira e possíveis duplicidades. Nunca persiste. */
-export async function reconcileB3Incomes(file: File, portfolioId: number): Promise<import('../types/b3Income').B3IncomeReconciliationResponse> {
+export async function reconcileB3Incomes(file: File, portfolioId: number, reviews: Record<number, string> = {}): Promise<import('../types/b3Income').B3IncomeReconciliationResponse> {
   const data = new FormData()
   data.append('file', file)
   data.append('portfolioId', String(portfolioId))
+  const choices = Object.entries(reviews).filter(([, type]) => type)
+    .map(([row, reviewedType]) => ({ excelRow: Number(row), reviewedType, confirmAmountDifference: false }))
+  if (choices.length) data.append('reviews', JSON.stringify(choices))
   const base = (api.defaults.baseURL ?? '').replace(/\/+$/, '')
   const root = base.replace(/\/api(?:\/v\d+)?$/i, '')
   const response = await api.post<import('../types/b3Income').B3IncomeReconciliationResponse>(`${root}/api/imports/b3/incomes/reconcile`, data)

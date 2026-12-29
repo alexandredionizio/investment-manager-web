@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import './Header.css'
 import { clearSelectedPortfolioId } from '../services/selectedPortfolio'
+import api from '../services/api'
 
 let sidebarCollapsed = false
 
@@ -9,6 +10,15 @@ function Header() {
     const navigate = useNavigate()
     const [menuOpen, setMenuOpen] = useState(false)
     const [collapsed, setCollapsed] = useState(() => sidebarCollapsed)
+    const [marketAdmin, setMarketAdmin] = useState(false)
+    useEffect(() => {
+        const controller = new AbortController()
+        if (localStorage.getItem('token')) {
+            void api.get<boolean>('/permissions/cotahist', { signal: controller.signal })
+                .then(({ data }) => setMarketAdmin(data === true)).catch(() => setMarketAdmin(false))
+        }
+        return () => controller.abort()
+    }, [])
 
     function updateCollapsed(next: boolean) {
         sidebarCollapsed = next
@@ -73,6 +83,11 @@ function Header() {
                         <NavLink to="/incomes" onClick={handleNavigation} title={'Proventos'} aria-label={'Proventos'} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}><span className="sidebar-nav-icon" aria-hidden="true">◈</span><span className="sidebar-nav-text">Proventos</span></NavLink>
                         <NavLink to="/assets" onClick={handleNavigation} title={'Ativos'} aria-label={'Ativos'} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}><span className="sidebar-nav-icon" aria-hidden="true">◇</span><span className="sidebar-nav-text">Ativos</span></NavLink>
                         <NavLink to="/import/b3" onClick={handleNavigation} title={'Importar B3'} aria-label={'Importar B3'} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}><span className="sidebar-nav-icon" aria-hidden="true">⇧</span><span className="sidebar-nav-text">Importar B3</span></NavLink>
+                        {marketAdmin && <NavLink to="/admin/cotahist" onClick={handleNavigation}
+                            title="Histórico de mercado" aria-label="Histórico de mercado" className="nav-link">
+                            <span className="sidebar-nav-icon" aria-hidden="true">▤</span>
+                            <span className="sidebar-nav-text">Histórico de mercado</span>
+                        </NavLink>}
                     </nav>
 
                     <button type="button" className="logout-button" onClick={handleLogout}><span className="sidebar-nav-icon" aria-hidden="true">↪</span><span className="sidebar-nav-text">Sair</span></button>

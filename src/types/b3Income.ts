@@ -4,7 +4,7 @@ export type B3IncomeRow = {
   movement: string
   product: string
   institution: string
-  type: 'DIVIDEND' | 'JCP' | 'FII_INCOME'
+  type: 'DIVIDEND' | 'JCP' | 'FII_INCOME' | 'REVIEW'
   quantity: number | null
   unitPrice: number | null
   creditedAmount: number | null
@@ -34,8 +34,11 @@ export type B3IncomeReconciliationResponse = {
   needsReview: number
   blocked: number
   rows: { excelRow: number; ticker: string | null; assetId: number | null;
+    unit?: boolean; netAmount?: string | null
+    assetClass?: string | null; reason?: string; suggestedType?: string | null
+    classification?: 'REVIEW' | 'REVIEWED' | 'AUTO' | 'UNSUPPORTED' | 'INCOMPATIBLE'
     status: 'BLOCKED' | 'READY' | 'POSSIBLE_DUPLICATE' | 'REVIEW_AMOUNT'; messages: string[]; expectedIncomeId?: number | null; expectedAmount?: number | null }[]
 }
 
 export type B3IncomeCommitResponse = { imported: number; totalCredited: number; incomeIds: number[] }
-export type B3IncomeCommitEntry = { excelRow: number; confirmAmountDifference?: boolean }
+export type B3IncomeCommitEntry = { excelRow: number; confirmAmountDifference?: boolean; reviewedType?: string }

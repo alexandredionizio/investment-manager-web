@@ -13,12 +13,85 @@
 .b3-income-steps li.current .b3-income-step-icon { background: #173a67; color: white; border-color: #173a67; }
 .b3-income-steps li.completed .b3-income-step-icon { background: #1c7352; color: white; border-color: #1c7352; }
 .b3-income-pending { border-left: 3px solid #9aa9bc; padding: .7rem .9rem; background: #f3f6fa; color: #3e536f; }
-@media (max-width: 480px) { .b3-import-tabs button { flex: 1; } .b3-income-steps { gap: .75rem; } }
-
+@media (max-width: 540px) {
+  .b3-import-tabs { gap: .2rem; }
+  .b3-import-tabs button { flex: 1; padding: .65rem .25rem; font-size: .85rem; min-width: 0; overflow-wrap: anywhere; }
+  .b3-income-steps { gap: .75rem; }
+}
 /* Ajuda de upload padronizada nas três abas de importação. */
 .b3-import-file-help { margin: .35rem 0 .7rem; font-size: .85rem; color: #526785; }
 .b3-income-ignored summary { cursor: pointer; font-weight: 600; padding: .6rem 0; }
-.b3-income-table-scroll { max-height: 24rem; overflow: auto; margin: .75rem 0; }
-.b3-income-table-scroll:focus-visible { outline: 2px solid #225da2; outline-offset: 2px; }
-.b3-income-table-scroll th { position: sticky; top: 0; background: #eaf0f8; z-index: 1; }
+
+.income-import { min-width: 0; overflow-wrap: anywhere; }
+.income-import form input, .income-import select, .income-import button { max-width: 100%; box-sizing: border-box; }
+.income-import button { white-space: normal; }
+.income-import .income-check { display: flex; align-items: flex-start; justify-content: flex-start; gap: 8px; text-align: left; margin: 0; line-height: 1.45; cursor: pointer; }
+.income-import input[type="checkbox"] {
+  appearance: auto; width: 19px; height: 19px; min-width: 19px; max-width: 19px; min-height: 19px; max-height: 19px;
+  flex: 0 0 19px; margin: 1px 0 0; padding: 0; accent-color: var(--im-primary); box-shadow: none; cursor: pointer;
+}
+.income-import :is(input, button, summary, select, [tabindex]):focus-visible { outline: 3px solid #1766c2; outline-offset: 2px; }
+.income-summary { margin: 1rem 0; }
+.income-summary dl, .income-totals { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 8px; margin: 8px 0; }
+.income-totals { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.income-summary [data-tone] { padding: 10px 12px; border-radius: 9px; font-size: .88rem; font-weight: 600; }
+.income-summary dl div { display: flex; flex-direction: column; justify-content: space-between; }
+.income-summary dt { line-height: 1.25; }
+.income-summary dd, .income-totals strong { display: block; margin: .25rem 0 0; font-size: 1.23rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.income-import [data-tone="info"] { background: #eaf2fc; color: #164977; }
+.income-import [data-tone="ok"] { background: #def7eb; color: #096344; }
+.income-import [data-tone="review"] { background: #fff2d9; color: #774000; }
+.income-import [data-tone="blocked"] { background: #ffebeb; color: #95252f; }
+.income-import [data-tone="duplicate"] { background: #f1e9ff; color: #653296; }
+.income-summary p { margin: 8px 0; font-size: .88rem; color: #405672; }
+.income-import .income-details th:last-child { width: 24%; }
+.income-import .income-details p { margin: 0 0 4px; }
+.income-import .b3-income-steps li.upcoming { color: #506480; }
+.income-status { display: inline-block; padding: .2rem .5rem; border-radius: 6px; }
 .b3-income-selection-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin: .75rem 0; }
+.b3-income-selection-actions button + button { background: #edf4fd; color: #184e80; border: 1px solid #9fbdd9; }
+.b3-income-table-scroll { max-height: min(52vh, 32rem); overflow: auto; margin: .75rem 0; border: 1px solid var(--im-border); border-radius: 10px; scroll-padding-top: 3rem; }
+.income-import .b3-table { min-width: 0; table-layout: fixed; line-height: 1.4; }
+.income-import .b3-table th { position: sticky; top: 0; z-index: 1; background: #eaf0f8; white-space: normal; }
+.income-import .b3-table :is(td, th) { text-align: left; padding: .65rem .55rem; vertical-align: top; }
+.income-import .b3-table small, .income-net { display: block; font-size: inherit; margin-top: .2rem; }
+.income-import .b3-table small { color: #405672; }
+.income-review th:nth-child(1) { width: 12%; }
+.income-review th:nth-child(2) { width: 10%; }
+.income-review th:nth-child(3) { width: 15%; }
+.income-review th:nth-child(4) { width: 20%; }
+.income-review th:nth-child(5) { width: 14%; }
+.income-review label { margin-top: 4px; font-size: .85rem; }
+.income-review select { display: block; width: 100%; min-width: 0; padding: 7px 3px; margin: .25rem 0; font-size: .85rem; }
+.income-import .income-review tr.is-selected { background: #eaf4ff; box-shadow: inset 3px 0 #1766c2; }
+.income-confirm { background: #f5f8fc; border-radius: 10px; padding: .9rem; }
+.income-confirm .income-check { margin: .65rem 0; }
+@media (max-width: 1080px) {
+  .income-summary dl { grid-template-columns: repeat(4, minmax(0,1fr)); }
+}
+@media (max-width: 900px) {
+  .income-import .b3-table { display: block; }
+  .income-import .b3-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .income-import .b3-table tbody { display: block; }
+  .income-import .b3-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 12px; border-bottom: 1px solid #cdd9e9; }
+  .income-import .b3-table td { grid-column: 1 / -1; border: 0; padding: 0; }
+  .income-import .income-review td:nth-child(-n+2) { grid-column: auto; }
+  .income-review td:nth-child(2) { text-align: right; }
+  .income-import .income-review td:nth-child(2) small, .income-net { display: inline; margin-left: 8px; }
+  .income-import [data-label]::before { content: attr(data-label) ' · '; color: #455e7a; }
+  .income-review label:not(.income-check) { display: block; }
+  .b3-income-table-scroll { scroll-padding-top: .75rem; }
+}
+@media (max-width: 600px) {
+  .income-summary dl { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .income-summary dl div { flex-direction: row; align-items: center; gap: .3rem; }
+  .income-summary dl div:last-child { grid-column: 1 / -1; }
+  .income-summary [data-tone] { padding: 7px 8px; font-size: .8rem; }
+  .income-summary dd, .income-totals strong { font-size: 1rem; margin: 0; }
+  .income-totals div { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+  .income-import .b3-income-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: .25rem; margin: .85rem 0; }
+  .income-import .b3-income-steps li { flex-direction: column; gap: .2rem; font-size: .78rem; }
+  .income-import h2 { font-size: 1.1rem; }
+  .b3-income-selection-actions { gap: .5rem; }
+  .income-import button { width: 100%; }
+}
