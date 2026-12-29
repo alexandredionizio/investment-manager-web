@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { AssetClassFilter, classBreakdown, variationFromCost } from './AssetClassFilter'
+import { AssetClassFilter } from './AssetClassFilter'
+import { classBreakdown, variationFromCost } from '../services/assetClassBreakdown'
 import type { PositionMarketResponse } from '../types/position'
 
 // Garantir isolamento do DOM entre os cenarios no ambiente Vitest do projeto.
@@ -36,7 +37,13 @@ describe('IM-065: tabela única compartilhada de classes e posições', () => {
     ])
   })
   it('não inventa participação quando há posição sem avaliação', () => {
-    expect(classBreakdown([...positions, make(4, 'BTC', 'CRYPTO', null)]).every(c => c.percent === null)).toBe(true)
+    const incomplete = [...positions, make(4, 'BTC', 'CRYPTO', null)]
+    const breakdown = classBreakdown(incomplete)
+    expect(breakdown.every(c => c.percent === null)).toBe(true)
+    expect(breakdown.map(c => c.value)).toEqual([400, 600, null])
+    render(<AssetClassFilter positions={incomplete} />)
+    expect(screen.getByText('Valor Indisponível')).toBeTruthy()
+    expect(screen.getByText('Resultado Indisponível')).toBeTruthy()
   })
   it('apresenta uma linha por classe e linhas de ativos em ordem alfabética quando expandida', () => {
     render(<AssetClassFilter positions={positions} />)

@@ -21,7 +21,7 @@ export function alternativeFor(p: PositionMarketResponse) {
 }
 
 // Each position is rounded by the backend in BRL before aggregation.
-function centsTotal(values: (number | null)[]) {
+export function centsTotal(values: (number | null)[]) {
     let cents = 0
     for (const value of values) {
         if (value == null || !Number.isFinite(value)) return null

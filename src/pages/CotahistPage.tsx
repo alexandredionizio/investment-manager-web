@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { isAxiosError } from 'axios'
+import { notifyArchiveChange } from '../services/archiveChange'
 import Header from '../components/Header'
 import api from '../services/api'
 import './CotahistPage.css'
@@ -160,6 +161,10 @@ export default function CotahistPage() {
         }).catch(e => { if (live) failure(e) })
         return () => { live = false }
     }, [version])
+
+    useEffect(() => {
+        if (job?.phase === 'Concluído' && !job.verificationKey && job.code !== 'VERIFIED') notifyArchiveChange()
+    }, [job])
 
     useEffect(() => {
         if (!job || busy || finished.includes(job.phase)) return

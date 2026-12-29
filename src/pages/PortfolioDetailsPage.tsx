@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { onArchiveChange } from '../services/archiveChange'
 import Header from '../components/Header'
 import ValuationContractForm from '../components/ValuationContractForm'
 import { AssetClassFilter } from '../components/AssetClassFilter'
-import { summarizeValuations } from '../services/valuation'
+import { separateIndicative, summarizeValuations } from '../services/valuation'
 import { findPortfolioById } from '../services/portfolioService'
 import { findMarketPositions, findPositions } from '../services/positionService'
 import { dashboardErrorMessage } from '../services/dashboardService'
@@ -12,6 +13,10 @@ import type { PositionMarketResponse, PositionResponse } from '../types/position
 
 function PortfolioDetailsPage() {
     const { id } = useParams()
+    return <PortfolioDetails key={id} id={id} />
+}
+
+function PortfolioDetails({ id }: { id?: string }) {
     const [error, setError] = useState('')
     const [marketIssue, setMarketIssue] = useState('')
     const [accounting, setAccounting] = useState<PositionResponse[] | null>(null)
@@ -43,7 +48,7 @@ function PortfolioDetailsPage() {
                 try {
                     const positionsData = await findMarketPositions(portfolioId)
                     if (cancelled) return
-                    setPositions(positionsData)
+                    setPositions(positionsData.map(separateIndicative))
                 } catch (marketError) {
                     let accountingData: PositionResponse[] | null = null
                     try { accountingData = await findPositions(portfolioId) } catch { /* Keep absence explicit. */ }
@@ -62,7 +67,16 @@ function PortfolioDetailsPage() {
         }
 
         loadPortfolio()
-        return () => { cancelled = true }
+        const unsubscribe = onArchiveChange(async () => {
+            if (!id) return
+            try {
+                const updated = await findMarketPositions(Number(id))
+                if (!cancelled) setPositions(updated.map(separateIndicative))
+            } catch (failure) {
+                if (!cancelled) setMarketIssue(dashboardErrorMessage(failure))
+            }
+        })
+        return () => { cancelled = true; unsubscribe() }
     }, [id])
 
     function formatCurrency(value: number | null) {
@@ -126,7 +140,7 @@ function PortfolioDetailsPage() {
                                     portfolioId={Number(id)}
                                     renderAssetDetails={position => <ValuationContractForm
                                         portfolioId={Number(id)} assetId={position.assetId} assetType={position.assetType!}
-                                        onSaved={async () => setPositions(await findMarketPositions(Number(id)))} />}
+                                        onSaved={async () => setPositions((await findMarketPositions(Number(id))).map(separateIndicative))} />}
                                 />
                             )}
                         </section>

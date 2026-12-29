@@ -1,6 +1,8 @@
 import { PageHeading } from '../components/ui/PageHeading'
 import './dashboard-panels-grid.css'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { PartialReturn } from '../components/PartialReturn'
+import { onArchiveChange } from '../services/archiveChange'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createPortfolio, renamePortfolio, deletePortfolio } from '../services/portfolioService'
 import { getSelectedPortfolioId, saveSelectedPortfolioId, clearSelectedPortfolioId } from '../services/selectedPortfolio'
@@ -153,7 +155,7 @@ function DashboardPage() {
 
     async function loadPortfolio(portfolioId: number,
         historySelection: Parameters<typeof loadDashboardData>[1],
-        returnSelection: Parameters<typeof loadDashboardData>[2]) {
+        returnSelection: Parameters<typeof loadDashboardData>[2], refreshing = false) {
         const version = ++loadVersion.current
         comparisonRequestVersion.current++
         historyRequestVersion.current++
@@ -163,12 +165,12 @@ function DashboardPage() {
         setDashboardReady(true)
         setError('')
         setIssues({})
-        setPendingSections(Object.fromEntries(dashboardSectionKeys.map(key => [key, true])))
+        setPendingSections(Object.fromEntries(dashboardSectionKeys.map(key => [key, !refreshing || key !== 'positions'])))
         setEmptyPortfolio(null)
         setSelectedPortfolioId(portfolioId)
         saveSelectedPortfolioId(portfolioId)
         setAccountingCost(null)
-        setPositions([])
+        if (!refreshing) setPositions([])
 
         setIncomes([])
         setExpectedIncomes([])
@@ -305,14 +307,26 @@ function DashboardPage() {
         }
     }
 
-    async function handlePortfolioChange(portfolioId: number) {
+    const reloadHistory = useEffectEvent((changed: boolean) => {
+        if (selectedPortfolioId === null || !dashboardReady) return
+        if (changed || [totalPortfolioReturns, lastTwelveMonthsReturns, lastMonthReturns].some(s => s?.incomplete))
+            void handlePortfolioChange(selectedPortfolioId, true)
+    })
+    useEffect(() => {
+        const unsubscribe = onArchiveChange(() => reloadHistory(true))
+        const focus = () => reloadHistory(false)
+        window.addEventListener('focus', focus)
+        return () => { unsubscribe(); window.removeEventListener('focus', focus) }
+    }, [])
+
+    async function handlePortfolioChange(portfolioId: number, refreshing = false) {
         const nextHistoryPeriod = historyPeriod === 'CUSTOM' && (!customStartDate || !customEndDate) ? 'ONE_MONTH' : historyPeriod
         const nextReturnPeriod = returnPeriod === 'CUSTOM' && (!returnCustomStartDate || !returnCustomEndDate) ? 'ONE_MONTH' : returnPeriod
         setHistoryPeriod(nextHistoryPeriod)
         setReturnPeriod(nextReturnPeriod)
         await loadPortfolio(portfolioId,
             { period: nextHistoryPeriod, startDate: customStartDate, endDate: customEndDate },
-            { period: nextReturnPeriod, startDate: returnCustomStartDate, endDate: returnCustomEndDate })
+            { period: nextReturnPeriod, startDate: returnCustomStartDate, endDate: returnCustomEndDate }, refreshing)
     }
 
     function startPortfolioAction(action: 'create' | 'rename', targetId?: number) {
@@ -570,17 +584,25 @@ function DashboardPage() {
             NO_TRADE: 'Ativo sem negociação',
         }
         const stop = series.interruption
+        if (stop?.internal) return `Lacuna interna em ${stop.date.split('-').reverse().join('/')} · ${stop.ticker ?? 'Histórico indisponível'}`
+        if (series.status === 'UNAVAILABLE') return 'Histórico insuficiente para o cálculo.'
         return 'Histórico incompleto. Intervalo confirmado de '
             + series.startDate.split('-').reverse().join('/') + ' a ' + series.endDate.split('-').reverse().join('/') + '.'
             + (stop && reasons[stop.reason] && typeof stop.date === 'string'
                 ? ' ' + reasons[stop.reason] + ' em ' + stop.date.split('-').reverse().join('/') + '.' : '')
     }
 
+    function historicalPercent(series: PortfolioReturnResponse | null) {
+        if (series?.totalReturn == null || series.status === 'UNAVAILABLE' || series.interruption?.internal) return null
+        if (series.incomplete && series.status !== 'PARTIAL') return null
+        return series.totalReturn * 100
+    }
+
     const totalWeightedReturn =
-        totalPortfolioReturns?.incomplete || totalPortfolioReturns?.totalReturn == null ? null : totalPortfolioReturns.totalReturn * 100
+        historicalPercent(totalPortfolioReturns)
 
     const lastTwelveMonthsWeightedReturn =
-        lastTwelveMonthsReturns?.incomplete || lastTwelveMonthsReturns?.totalReturn == null ? null : lastTwelveMonthsReturns.totalReturn * 100
+        historicalPercent(lastTwelveMonthsReturns)
 
 
     const monthlyReturnRows = useMemo(() => {
@@ -776,14 +798,13 @@ function DashboardPage() {
         && comparisonRange != null && comparisonChartData.length > 0
         && comparisonChartData[0].timestamp <= comparisonRange.start + 86400000
         && comparisonChartData[comparisonChartData.length - 1].timestamp >= comparisonRange.end - 86400000
-        && !lastMonthReturns?.incomplete
+        && !lastMonthReturns?.incomplete && lastMonthReturns?.status !== 'UNAVAILABLE'
         && !comparisonIncomplete && comparisonChartData.every(point => Number.isFinite(point.originalPercent))
         ? comparisonChartData[comparisonChartData.length - 1] : null
     const monthRecoveredFromComparison = lastMonthReturns?.totalReturn == null
         && confirmedMonthComparison !== null
-    const lastMonthWeightedReturn = lastMonthReturns?.incomplete ? null : lastMonthReturns?.totalReturn == null
-        ? confirmedMonthComparison?.originalPercent ?? null
-        : lastMonthReturns.totalReturn * 100
+    const lastMonthWeightedReturn = monthRecoveredFromComparison
+        ? confirmedMonthComparison.originalPercent : historicalPercent(lastMonthReturns)
     const visibleIssues: DashboardIssues = { ...issues }
     if (monthRecoveredFromComparison) visibleIssues.month = null
     if (valued) visibleIssues.accounting = null
@@ -1066,9 +1087,11 @@ function DashboardPage() {
                                         {returnValue('total', totalWeightedReturn)}
                                     </strong>
 
-                                    <small>
-                                        {gap(totalPortfolioReturns) ?? 'Desde o primeiro lançamento da carteira'}
-                                    </small>
+                                    {totalPortfolioReturns?.status === 'PARTIAL'
+                                        ? <PartialReturn series={totalPortfolioReturns} />
+                                        : <small>
+                                            {gap(totalPortfolioReturns) ?? 'Desde o primeiro lançamento da carteira'}
+                                        </small>}
 
                                 </article>
 
@@ -1082,9 +1105,11 @@ function DashboardPage() {
                                         {returnValue('year', lastTwelveMonthsWeightedReturn)}
                                     </strong>
 
-                                    <small>
-                                        {gap(lastTwelveMonthsReturns) ?? 'Rentabilidade ponderada no período'}
-                                    </small>
+                                    {lastTwelveMonthsReturns?.status === 'PARTIAL'
+                                        ? <PartialReturn series={lastTwelveMonthsReturns} />
+                                        : <small>
+                                            {gap(lastTwelveMonthsReturns) ?? 'Rentabilidade ponderada no período'}
+                                        </small>}
 
                                 </article>
 
@@ -1098,10 +1123,12 @@ function DashboardPage() {
                                         {returnValue('month', lastMonthWeightedReturn, monthRecoveredFromComparison)}
                                     </strong>
 
-                                    <small>
-                                        {gap(lastMonthReturns) ?? 'Rentabilidade ponderada no período'}
-                                        {monthRecoveredFromComparison && ' · Confirmada pela série da carteira até ' + fullDateLabel(confirmedMonthComparison!.timestamp)}
-                                    </small>
+                                    {lastMonthReturns?.status === 'PARTIAL'
+                                        ? <PartialReturn series={lastMonthReturns} />
+                                        : <small>
+                                            {gap(lastMonthReturns) ?? 'Rentabilidade ponderada no período'}
+                                            {monthRecoveredFromComparison && ' · Confirmada pela série da carteira até ' + fullDateLabel(confirmedMonthComparison!.timestamp)}
+                                        </small>}
 
                                 </article>
 
@@ -1544,7 +1571,7 @@ function DashboardPage() {
                                     </p>
                                 </div>
 
-                                {totalPortfolioReturns?.incomplete && <p role="status">{gap(totalPortfolioReturns)} O mês incompleto foi omitido. Os acumulados vão até o mês anterior.</p>}
+                                {totalPortfolioReturns?.incomplete && totalPortfolioReturns.status !== 'UNAVAILABLE' && <p role="status">{gap(totalPortfolioReturns)} O mês incompleto foi omitido. Os acumulados vão até o mês anterior.</p>}
                                 {pendingSections.total ? <p role="status">Carregando rentabilidade mensal...</p> : issues.total ? (<p role="alert">{issues.total}</p>) : monthlyReturnRows.length === 0 ? (
                                     <div className="dashboard-history-message">
                                         Nenhuma rentabilidade mensal disponível.

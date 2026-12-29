@@ -499,6 +499,26 @@ describe('Dashboard data availability', () => {
         expect(screen.queryByText(/Pregão de 24.12.2026/)).toBeNull()
     })
 
+    it('mostra o percentual parcial confirmado nos três cartões, com detalhe do corte', async () => {
+        populated = true
+        override = url => url.endsWith('/returns') ? {
+            portfolioId: 1, startDate: '2026-11-29', endDate: '2026-12-23', status: 'PARTIAL',
+            requested: { startDate: '2026-11-29', endDate: '2026-12-29' },
+            interruption: { date: '2026-12-28', ticker: 'ALFA3', reason: 'SESSION_MISSING' },
+            incomplete: true, totalReturn: -0.0123, points: [{ ...point, date: '2026-12-23', dailyReturn: -0.0123 }]
+        } : unchanged
+        open()
+        await ready()
+        for (const label of ['Rentabilidade total', 'Últimos 12 meses', 'Último mês']) {
+            const metric = card(label)
+            expect(metric.textContent).toContain('-1,23%')
+            fireEvent.click(within(metric).getByText('Parcial até 23/12/2026'))
+            expect(metric.textContent).toContain('ALFA3 · Pregão sem cobertura em 28/12/2026')
+            expect(metric.textContent).toContain('Solicitado de 29/11/2026 a 29/12/2026')
+            expect(metric.textContent).toContain('Calculado de 29/11/2026 a 23/12/2026')
+        }
+    })
+
     it('suspende os cartões e o mês com lacuna sem apagar o custo', async () => {
         populated = true
         override = url => url.endsWith('/returns') ? { portfolioId: 1, startDate: '2026-09-01', endDate: '2026-09-12',
