@@ -1,5 +1,5 @@
 /* IM-054: navegação compacta, sem alterar os componentes existentes de movimentações. */
-.b3-import-tabs { display: flex; gap: .5rem; border-bottom: 1px solid #d6dfeb; margin: 1.5rem 0 1rem; }
+.b3-import-tabs { display: flex; flex-wrap: wrap; gap: .5rem; border-bottom: 1px solid #d6dfeb; margin: 1.5rem 0 1rem; }
 .b3-import-tabs button { background: #fff; border: 1px solid transparent; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; color: #183d6b; font: inherit; font-weight: 600; padding: .8rem 1.1rem; cursor: pointer; }
 .b3-import-tabs button.active { background: #183d6b; color: #fff; border-bottom-color: #183d6b; }
 .b3-import-tabs button:not(.active):hover { background: #eef3f9; color: #183d6b; }
@@ -15,7 +15,7 @@
 .b3-income-pending { border-left: 3px solid #9aa9bc; padding: .7rem .9rem; background: #f3f6fa; color: #3e536f; }
 @media (max-width: 540px) {
   .b3-import-tabs { gap: .2rem; }
-  .b3-import-tabs button { flex: 1; padding: .65rem .25rem; font-size: .85rem; min-width: 0; overflow-wrap: anywhere; }
+  .b3-import-tabs button { flex: 1 1 8rem; padding: .65rem .25rem; font-size: .85rem; min-width: 0; overflow-wrap: anywhere; }
   .b3-income-steps { gap: .75rem; }
 }
 /* Ajuda de upload padronizada nas três abas de importação. */

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import CorporateEvents from '../components/CorporateEvents'
 import Header from '../components/Header'
 import B3ImportPreview from '../components/B3ImportPreview'
 import B3IncomePreview from '../components/B3IncomePreview'
@@ -29,7 +30,7 @@ type RegistrationProgress = {
 }
 
 export default function B3ImportPage() {
-    const [activeTab, setActiveTab] = useState<'movements' | 'incomes' | 'expected' | 'pending'>('movements')
+    const [activeTab, setActiveTab] = useState<'movements' | 'incomes' | 'expected' | 'pending' | 'corporate'>('movements')
     const requestVersion = useRef(0)
     const reconciliationVersion = useRef(0)
     const commitVersion = useRef(0)
@@ -188,7 +189,15 @@ export default function B3ImportPage() {
                     <button type="button" role="tab" id="b3-pending-tab" aria-controls="b3-pending-panel"
                         aria-selected={activeTab === 'pending'} className={activeTab === 'pending' ? 'active' : ''}
                         onClick={() => setActiveTab('pending')}>Pendências</button>
+                    <button type="button" role="tab" id="b3-corporate-tab" aria-controls="b3-corporate-panel"
+                        aria-selected={activeTab === 'corporate'} className={activeTab === 'corporate' ? 'active' : ''}
+                        onClick={() => setActiveTab('corporate')}>Eventos Corporativos</button>
                 </div>
+                <section id="b3-corporate-panel" className="income-import" role="tabpanel"
+                    aria-labelledby="b3-corporate-tab" hidden={activeTab !== 'corporate'}>
+                    {activeTab === 'corporate' && (portfolioFailure ? <p role="alert">Não foi possível carregar as carteiras.</p> :
+                        <CorporateEvents portfolios={portfolios} />)}
+                </section>
                 <section id="b3-pending-panel" className="income-import b3-pending" role="tabpanel"
                     aria-labelledby="b3-pending-tab" hidden={activeTab !== 'pending'}>
                     <h2>Pendências de negociações</h2>

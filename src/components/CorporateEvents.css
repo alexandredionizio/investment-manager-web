@@ -1,0 +1,45 @@
+.corporate-events { color: #183d6b; line-height: 1.45; }
+.corporate-events :is(h2,h3,h4) { margin: 1rem 0 .4rem; color: #183d6b; }
+.corporate-events p { color: #405672; margin: .4rem 0 1rem; }
+.corporate-events label:not(.income-check) { display: grid; gap: .3rem; font-size: .9rem; font-weight: 600; min-width: 0; }
+.corporate-events .ce-portfolio { max-width: 25rem; }
+.corporate-events :is(input:not([type=checkbox]),select) { margin: 0; width: 100%; min-width: 0; border-radius: 7px; padding: .6rem; border: 1px solid #b7c9df; background: white; color: #173a67; box-sizing: border-box; font-size: .95rem; }
+.corporate-events button { margin: 0; width: fit-content; padding: .6rem 1rem; border-radius: 7px; background: #183d6b; color: white; border: none; font-weight: 600; cursor: pointer; }
+.corporate-events button:disabled { cursor: default; opacity: .55; }
+.corporate-events button:not(:disabled):hover { background: #245891; }
+.corporate-events .income-summary dl { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.ce-file, .ce-heading, .ce-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .9rem; margin: .9rem 0; }
+.ce-file { align-items: flex-end; }
+.ce-file label { flex: 1 1 16rem; }
+.ce-heading { align-items: end; }
+.ce-heading label { flex: 1 1 12rem; }
+.ce-heading span { font-size: .9rem; padding-bottom: .6rem; }
+.corporate-events .ce-ignored { font-size: .91rem; padding: .6rem .8rem; border-left: 3px solid #9fb4cf; background: #f2f6fc; }
+.corporate-events .ce-editor, .ce-audit { padding: 1rem; border: 1px solid #b7c9df; border-radius: 10px; margin: .7rem 0; background: #fff; }
+.corporate-events .ce-editor h3, .ce-balances h4 { margin-top: 0; }
+.corporate-events .ce-editor form { display: block; width: 100%; max-width: none; margin: 0; padding: 0; box-shadow: none; border: 0; }
+.ce-editor fieldset { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); align-items: end; gap: .75rem; padding: 0; margin: 0 0 .8rem; border: none; min-width: 0; }
+.ce-document { grid-column: span 2; }
+.ce-balances { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; margin: 1rem 0; }
+.corporate-events .ce-balances section { margin: 0; box-shadow: none; padding: .85rem; background: #f2f6fc; border-radius: 8px; }
+.corporate-events .ce-balances section + section { background: #e6f6f1; }
+.ce-balances dl { margin: 0; }
+.ce-balances dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; padding-top: .25rem; }
+.ce-balances dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ce-note { border-radius: 8px; padding: .65rem .85rem; }
+.ce-audit summary { cursor: pointer; font-weight: 600; }
+.ce-audit summary span { margin-left: 1rem; }
+.corporate-events .b3-table th:nth-child(5) { width: 29%; }
+.corporate-events .b3-table td { font-size: .91rem; }
+.corporate-events td button { padding: .45rem .65rem; }
+@media (max-width: 950px) {
+  .ce-editor fieldset, .corporate-events .income-summary dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 660px) {
+  .ce-editor fieldset, .ce-balances { grid-template-columns: minmax(0,1fr); }
+  .ce-document { grid-column: auto; }
+  .ce-file button, .ce-actions button, .ce-heading label { width: 100%; }
+  .ce-heading { gap: .6rem; }
+  .ce-heading label { flex-basis: 100%; }
+  .corporate-events .ce-editor { padding: .75rem; }
+}
