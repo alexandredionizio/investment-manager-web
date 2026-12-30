@@ -27,6 +27,28 @@ describe('MarketTicker', () => {
         expect(screen.getAllByRole('list')).toHaveLength(1)
         expect(document.querySelectorAll('.market-ticker__group')).toHaveLength(2)
     })
+    it('exibe os quatro indicadores HG, coleta em Brasília e preços de câmbio distintos', async () => {
+        const fetchedAt = '2026-12-23T13:00:00Z'
+        const hg = { source: 'HG Brasil', quotedAt: null, fetchedAt }
+        vi.mocked(getMarketTicker).mockResolvedValue({ onDemand: true, fetchedAt, items: [
+            { ...hg, kind: 'INDEX', symbol: 'IBOV', currency: null, price: 166987.44, changePercent: .63 },
+            { ...hg, kind: 'INDEX', symbol: 'IFIX', currency: null, price: 3626.87, changePercent: 1.85 },
+            { ...hg, kind: 'CURRENCY', symbol: 'USD', currency: 'BRL', price: 5.642, sell: 5.6486, changePercent: -.05 },
+            { ...hg, kind: 'CURRENCY', symbol: 'EUR', currency: 'BRL', price: 6.0462, sell: 6.0496, changePercent: .34 },
+        ] })
+        render(<MarketTicker />)
+        const rows = within(await screen.findByRole('list')).getAllByRole('listitem')
+        expect(rows).toHaveLength(4)
+        for (const row of rows) {
+            expect(row.textContent).toContain('HG Brasil')
+            expect(row.title).toContain('Horário da cotação não informado')
+            expect(row.title).toMatch(/Coleta em 23\/12\/2026.*10:00:00 \(Brasília\)/)
+        }
+        expect(rows[0].textContent).toMatch(/IBOV.*166\.987,44.*\+0,63%/)
+        expect(rows[1].textContent).toMatch(/IFIX.*3\.626,87.*\+1,85%/)
+        expect(rows[2].textContent).toMatch(/USD.*Compra.*5,642.*Venda.*5,6486.*-0,05%/)
+        expect(rows[3].textContent).toMatch(/EUR.*Compra.*6,0462.*Venda.*6,0496.*\+0,34%/)
+    })
     it('lets the user pause and resume the continuous strip', async () => {
         render(<MarketTicker />)
         const pause = await screen.findByRole('button', { name: 'Pausar cotações' })

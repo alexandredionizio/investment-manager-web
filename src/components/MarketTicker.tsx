@@ -6,9 +6,11 @@ import './MarketTicker.css'
 
 const number = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+const exchangeRate = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 4 })
 const percent = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })
 
 function Quote({ item }: { item: MarketTickerItem }) {
+    const priceFormat = item.kind === 'INDEX' ? number : item.kind === 'CURRENCY' ? exchangeRate : money
     const direction = item.changePercent === null ? 'neutral' : item.changePercent > 0 ? 'positive' : item.changePercent < 0 ? 'negative' : 'neutral'
     const date = item.quotedAt ? new Date(item.quotedAt) : null
     const title = `${item.kind === 'CURRENCY' ? `${item.symbol}/BRL · Compra · ` : ''}${date && !Number.isNaN(date.getTime()) ? `Cotação de ${date.toLocaleString('pt-BR')}` : 'Horário da cotação não informado'}`
@@ -18,8 +20,8 @@ function Quote({ item }: { item: MarketTickerItem }) {
     return <li className="market-ticker__item" title={origin}>
         <strong>{item.symbol}</strong>
         {item.kind === 'CURRENCY' && <span>Compra</span>}
-        <span className="market-ticker__price">{item.kind === 'INDEX' ? number.format(item.price) : money.format(item.price)}</span>
-        {item.kind === 'CURRENCY' && item.sell != null && item.sell > 0 && Number.isFinite(item.sell) && <span>Venda {money.format(item.sell)}</span>}
+        <span className="market-ticker__price">{priceFormat.format(item.price)}</span>
+        {item.kind === 'CURRENCY' && item.sell != null && item.sell > 0 && Number.isFinite(item.sell) && <span>Venda {exchangeRate.format(item.sell)}</span>}
         {item.changePercent !== null && <span className={`market-ticker__change market-ticker__change--${direction}`}>
             <span aria-hidden="true">{direction === 'positive' ? '↗' : direction === 'negative' ? '↘' : '–'} </span>
             {percent.format(item.changePercent)}%
