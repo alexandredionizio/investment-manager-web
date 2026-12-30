@@ -29,13 +29,15 @@ type RegistrationProgress = {
 }
 
 export default function B3ImportPage() {
-    const [activeTab, setActiveTab] = useState<'movements' | 'incomes' | 'expected'>('movements')
+    const [activeTab, setActiveTab] = useState<'movements' | 'incomes' | 'expected' | 'pending'>('movements')
     const requestVersion = useRef(0)
     const reconciliationVersion = useRef(0)
     const commitVersion = useRef(0)
     const [confirmationVersion, setConfirmationVersion] = useState(0)
     const registrationProgress = useRef<RegistrationProgress | null>(null)
     const [portfolios, setPortfolios] = useState<PortfolioResponse[]>([])
+    const [pendingPortfolio, setPendingPortfolio] = useState<number | null>(null)
+    const [portfolioFailure, setPortfolioFailure] = useState(false)
     const [portfolioId, setPortfolioId] = useState<number | null>(null)
     const [reconciliation, setReconciliation] = useState<B3ReconciliationResponse | null>(null)
     const [commitResult, setCommitResult] = useState<B3ImportCommitResponse | null>(null)
@@ -45,8 +47,15 @@ export default function B3ImportPage() {
     const [reconciliationError, setReconciliationError] = useState('')
     useEffect(() => {
         let active = true
-        void findAllPortfolios().then(items => { if (active) setPortfolios(items) })
-            .catch(() => { if (active) setReconciliationError('Não foi possível carregar as carteiras.') })
+        void findAllPortfolios().then(items => {
+            if (!active) return
+            setPortfolios(items)
+            if (items.length === 1) setPendingPortfolio(items[0].id)
+        }).catch(() => {
+            if (!active) return
+            setPortfolioFailure(true)
+            setReconciliationError('Não foi possível carregar as carteiras.')
+        })
         return () => { active = false }
     }, [])
     const resetReconciliation = () => {
@@ -176,7 +185,25 @@ export default function B3ImportPage() {
                     <button type="button" role="tab" id="b3-expected-tab" aria-controls="b3-expected-panel"
                         aria-selected={activeTab === 'expected'} className={activeTab === 'expected' ? 'active' : ''}
                         onClick={() => setActiveTab('expected')}>Proventos Previstos</button>
+                    <button type="button" role="tab" id="b3-pending-tab" aria-controls="b3-pending-panel"
+                        aria-selected={activeTab === 'pending'} className={activeTab === 'pending' ? 'active' : ''}
+                        onClick={() => setActiveTab('pending')}>Pendências</button>
                 </div>
+                <section id="b3-pending-panel" className="income-import b3-pending" role="tabpanel"
+                    aria-labelledby="b3-pending-tab" hidden={activeTab !== 'pending'}>
+                    <h2>Pendências de negociações</h2>
+                    <p>Consulte as rejeições e recupere operações de importações anteriores.</p>
+                    {portfolioFailure ? <p role="alert">Não foi possível carregar as carteiras.</p> :
+                        <label className="pending-portfolio">Carteira
+                            <select value={pendingPortfolio ?? ''} onChange={event => setPendingPortfolio(Number(event.target.value) || null)}>
+                                <option value="">Selecione uma carteira</option>
+                                {portfolios.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                            </select>
+                        </label>}
+                    {activeTab === 'pending' && pendingPortfolio !== null && <B3RejectedAttemptHistory
+                        key={pendingPortfolio} portfolioId={pendingPortfolio}
+                        portfolioName={portfolios.find(item => item.id === pendingPortfolio)?.name} />}
+                </section>
                 <section id="b3-expected-panel" role="tabpanel" aria-labelledby="b3-expected-tab" hidden={activeTab !== 'expected'}>
                     <B3ExpectedIncomePreview />
                 </section>
@@ -222,8 +249,10 @@ export default function B3ImportPage() {
                     result={commitResult}
                     onCommit={commit}
                 />}
-                {file && portfolioId !== null &&
-                    <B3RejectedAttemptHistory key={`${portfolioId}-${commitResult?.status ?? 'none'}-${commitResult?.batchId ?? 'none'}`} portfolioId={portfolioId} />}
+                {!!commitResult?.rejectedRows && <button type="button" onClick={() => {
+                    setPendingPortfolio(portfolioId)
+                    setActiveTab('pending')
+                }}>Ver pendências da carteira</button>}
                 </section>
             </main>
         </>

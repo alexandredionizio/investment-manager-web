@@ -116,5 +116,23 @@ export type B3RejectedAttempt = {
   rejectedAt: string
   reason: string
   resolutionStatus?: 'OPEN' | 'RESOLVED'
-  rows: Array<{ excelRow: number; reason: string; ticker?: string | null; resolutionStatus?: 'OPEN' | 'RESOLVED' }>
+  resolvedAt?: string | null
+  resolutionNote?: string | null
+  rows: Array<{
+    excelRow: number
+    reason: string
+    ticker?: string | null
+    resolutionStatus?: 'OPEN' | 'RESOLVED'
+    trade?: B3PreviewRow | null
+    resolutionNote?: string | null
+    resolvedAt?: string | null
+    transactionId?: number | null
+    reversed?: boolean
+  }>
+}
+
+export type B3PendingReview = {
+  eligible: B3PreviewRow[]
+  blocked: Array<{ excelRow: number; ticker: string; reason: string }>
+  fingerprint: string
 }

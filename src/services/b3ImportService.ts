@@ -1,5 +1,5 @@
 import type { AxiosInstance } from 'axios'
-import type { B3PreviewResponse, B3MatchResponse, B3BrokerOption, B3BrokerAliasResponse, B3BrokerRegistrationResponse } from '../types/b3Import'
+import type { B3PendingReview, B3ImportCommitResponse, B3PreviewResponse, B3MatchResponse, B3BrokerOption, B3BrokerAliasResponse, B3BrokerRegistrationResponse } from '../types/b3Import'
 
 /**
  * Pré-visualiza negociações da B3 sem gravar transações.
@@ -140,4 +140,35 @@ export async function resolveB3RejectedRow(
 ): Promise<void> {
   await api.post(b3Endpoint(api, `rejected-attempts/${attemptId}/rows/${excelRow}/resolve`),
     { note, confirmed: true }, { params: { portfolioId } })
+}
+
+export function b3Pending(api: Pick<AxiosInstance, 'post' | 'defaults'>, portfolioId: number) {
+  const url = (suffix: string) => b3Endpoint(api, `rejected-attempts/${suffix}`)
+  const config = { params: { portfolioId } }
+  return {
+    reconcile: async () => (await api.post<number>(url('reconcile'), {}, config)).data,
+    restore: async (attempt: number, file: File) => {
+      const form = new FormData()
+      form.append('file', file)
+      return (await api.post<number>(url(`${attempt}/source`), form, config)).data
+    },
+    register: async (attempt: number, lines: number[]) => {
+      let offset = 0
+      const unresolved = new Set<string>()
+      for (;;) {
+        const { data } = await api.post<Awaited<ReturnType<typeof autoRegisterB3Spreadsheet>>>(
+          url(`${attempt}/register`), { lines, confirmed: true }, { params: { portfolioId, offset } })
+        if (!(data.nextOffset > offset && data.nextOffset <= data.totalTickers)) throw new Error('Lote inválido')
+        data.unresolvedTickers.forEach(ticker => unresolved.add(ticker))
+        offset = data.nextOffset
+        if (offset === data.totalTickers) return [...unresolved]
+      }
+    },
+    preview: async (attempt: number, lines: number[]) =>
+      (await api.post<B3PendingReview>(url(`${attempt}/preview`), { lines }, config)).data,
+    commit: async (attempt: number, review: B3PendingReview) =>
+      (await api.post<B3ImportCommitResponse>(url(`${attempt}/commit`), {
+        lines: review.eligible.map(row => row.excelRow), fingerprint: review.fingerprint, confirmed: true,
+      }, config)).data,
+  }
 }
