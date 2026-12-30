@@ -486,6 +486,42 @@ describe('Dashboard data availability', () => {
         expect(comparison.textContent).toMatch(/Brapi pública.*Coleta em 24.12.2026/)
     })
 
+    it.each([true, false])('compara quatro ETFs e exige cobertura de todas as posições (completa = %s)', async complete => {
+        populated = true
+        const etfs = ['BITH11', 'HASH11', 'IVVB11', 'WRLD11'].map((assetTicker, index) => ({
+            ...position, assetId: index + 1, assetTicker, assetType: 'ETF', valuationMethod: 'MARKET',
+            valuationStatus: 'AVAILABLE', quoteStatus: 'STALE', source: 'B3 COTAHIST', sessionDate: '2026-11-13',
+            indicative: { source: 'Brapi pública', unitPrice: 11 + index, value: 1100 + index * 100,
+                fetchedAt: '2026-12-24T15:00:00Z' },
+        }))
+        override = url => url.endsWith('/positions/valuations') ? (complete ? etfs : [...etfs, {
+            ...position, assetId: 5, assetTicker: 'FALT11', assetType: 'ETF', valuationMethod: 'MARKET',
+            valuationStatus: 'UNAVAILABLE', quoteStatus: 'UNAVAILABLE', currentValue: null, currentPrice: null,
+            profitLoss: null, profitabilityPercent: null, reason: 'Sem preço confirmado nas fontes disponíveis.',
+        }]) : unchanged
+        open()
+        await screen.findByText('Patrimônio indicativo')
+        const comparison = card('Patrimônio indicativo')
+        const summary = comparison.querySelector('summary')!
+        fireEvent.click(summary)
+        expect(summary.textContent).toContain('4 referências indicativas')
+        expect(comparison.textContent).toContain('Ativos defasados4')
+        for (const { assetTicker } of etfs) {
+            const row = within(comparison).getByText(assetTicker).closest('li')!
+            expect(row.textContent).toContain('Defasada · B3 COTAHIST · Pregão de 13/11/2026')
+            expect(row.textContent).toMatch(/Brapi pública.*Data do fechamento não informada.*Coleta em 24.12.2026.*12:00:00 \(Brasília\)/)
+        }
+        if (complete) {
+            expect(card('Último patrimônio avaliado').textContent).toContain('4.000,00')
+            expect(summary.textContent).toContain('5.000,00')
+            expect(comparison.textContent).toMatch(/Diferença indicativa.\D+1\.000,00/)
+        } else {
+            expect(summary.textContent).toContain('Avaliação incompleta')
+            expect(summary.textContent).not.toContain('5.000,00')
+            expect(comparison.textContent).toContain('Diferença indicativaIndisponível')
+        }
+    })
+
     it('identifica o preço indicativo e separa a coleta do fechamento', async () => {
         populated = true
         override = url => url.endsWith('/positions/valuations') ? [{ ...position, assetType: 'ETF', assetTicker: 'IVVB11',
