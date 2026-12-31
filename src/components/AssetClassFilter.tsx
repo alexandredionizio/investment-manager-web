@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { dashboardFresh, onDashboardChange } from '../services/dashboardCache'
 import { findReturnsByClass } from '../services/classReturnService'
 import { classBreakdown, marketTotal, variationFromCost, type ClassKey } from '../services/assetClassBreakdown'
 import type { ClassReturnResponse, HistoricalReturn, ReturnPeriod } from '../services/classReturnService'
@@ -6,6 +7,8 @@ import type { ReactNode } from 'react'
 import type { PositionMarketResponse } from '../types/position'
 import { PartialReturn } from './PartialReturn'
 import { PriceReference } from './PriceReference'
+import { FixedIncomeName } from './FixedIncomeName'
+import { instrumentName, isFixedIncomeContract } from '../utils/fixedIncomeLabel'
 import './AssetClassFilter.css'
 
 const money = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -58,7 +61,6 @@ export function AssetClassFilter({ positions, portfolioId, renderAssetDetails }:
       if (!portfolioId) return
       const current = ++generation
       const scope = { portfolioId, period: returnPeriod, positions }
-      setSnapshot(undefined)
       try {
         const classes = await findReturnsByClass(portfolioId, returnPeriod)
         if (current === generation) setSnapshot({ ...scope, classes })
@@ -66,10 +68,21 @@ export function AssetClassFilter({ positions, portfolioId, renderAssetDetails }:
         if (current === generation) setSnapshot({ ...scope, issue: 'Falha ao consultar a rentabilidade histórica.' })
       }
     }
-    // Skip effects disposed during StrictMode replay. Refetch on return from archive administration.
     queueMicrotask(() => { if (!generation) void refresh() })
-    window.addEventListener('focus', refresh)
-    return () => { generation++; window.removeEventListener('focus', refresh) }
+    const focus = () => {
+      if (!document.hidden && !dashboardFresh(portfolioId, 'classes', returnPeriod)) void refresh()
+    }
+    const unsubscribe = onDashboardChange(id => {
+      if (id === undefined || id === portfolioId) void refresh()
+    })
+    window.addEventListener('focus', focus)
+    document.addEventListener('visibilitychange', focus)
+    return () => {
+      generation++
+      unsubscribe()
+      window.removeEventListener('focus', focus)
+      document.removeEventListener('visibilitychange', focus)
+    }
   }, [portfolioId, returnPeriod, positions])
 
   const result = snapshot && snapshot.portfolioId === portfolioId && snapshot.positions === positions &&
@@ -135,27 +148,28 @@ export function AssetClassFilter({ positions, portfolioId, renderAssetDetails }:
                   <ReturnCell label={group.label} item={history} {...query} />
                   <td><strong>{group.percent === null ? '—' : percent(group.percent)}</strong></td>
                 </tr>
-                {isExpanded && [...group.items].sort((a, b) => a.assetTicker.localeCompare(b.assetTicker, 'pt-BR', { sensitivity: 'base' })).map(position => {
+                {isExpanded && [...group.items].sort((a, b) => instrumentName(a).localeCompare(instrumentName(b), 'pt-BR', { sensitivity: 'base' })).map(position => {
                   const share = total !== null && total > 0 && position.currentValue !== null && position.valuationStatus !== 'UNAVAILABLE' ? position.currentValue / total * 100 : null
                   const gain = position.profitLoss
+                  const contract = isFixedIncomeContract(position.fixedIncome)
                   return (
                     <tr key={position.assetId} className="asset-class-position">
                       <th scope="row" className="asset-class-ticker">
-                        <strong>{position.assetTicker}</strong>
+                        <FixedIncomeName ticker={position.assetTicker} info={position.fixedIncome} />
                         {(position.valuationMethod === 'MARKET' || position.source === 'Brapi') && <PriceReference position={position} />}
                         {(position.valuationStatus === 'UNAVAILABLE' || position.source === 'Brapi') && position.reason && (
                           <small className="asset-class-unavailable-reason">{position.reason}</small>
                         )}
                         {renderAssetDetails && (position.assetType === 'FIXED_INCOME' || position.assetType === 'TREASURE') && <div className="asset-class-contract">{renderAssetDetails(position)}</div>}
                       </th>
-                      <td>{qty(position.quantity)}</td>
-                      <td>{currency(position.averagePrice)}</td>
-                      <td>{currency(position.currentPrice)}</td>
+                      <td>{contract ? '—' : qty(position.quantity)}</td>
+                      <td>{contract ? '—' : currency(position.averagePrice)}</td>
+                      <td>{contract ? '—' : currency(position.currentPrice)}</td>
                       <td>{currency(position.totalCost)}</td>
                       <td>{currency(position.currentValue)}</td>
                       <td className={gain === null ? '' : gain >= 0 ? 'positive' : 'negative'}>{gain !== null && gain > 0 ? '+' : ''}{currency(gain)}</td>
                       <td title="Variação sobre custo; não inclui proventos recebidos." className={gain === null ? '' : gain >= 0 ? 'positive' : 'negative'}>{rate(position.profitabilityPercent)}</td>
-                      <ReturnCell label={position.assetTicker} item={assets.get(position.assetId)} {...query} />
+                      <ReturnCell label={instrumentName(position)} item={assets.get(position.assetId)} {...query} />
                       <td>{share === null ? '—' : percent(share)}</td>
                     </tr>
                   )

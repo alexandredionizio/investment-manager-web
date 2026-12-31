@@ -81,7 +81,23 @@ body:has(.app-header) .transactions-table tbody tr:hover { background: #f6faff; 
 .im-transaction-form { max-width: none; }
 .im-transaction-form fieldset { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 18px; row-gap: 14px; border: 0; padding: 0; margin: 0 0 20px; min-width: 0; }
 .im-transaction-form fieldset > div { min-width: 0; }
-.im-transaction-form fieldset > div:has(#instrument-query), .im-transaction-form fieldset > div:has(#instrument-select) { grid-column: span 2; }
+.im-transaction-form .im-instrument { grid-column: 1 / -1; }
+.im-instrument .instrument-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px 18px; margin-top: 14px; }
+.im-instrument .instrument-fields > :is(p, .contract-confirm) { grid-column: 1 / -1; }
+.im-instrument :is(select, input:not([type=checkbox])) { min-width: 0; width: 100%; margin-bottom: 0; box-sizing: border-box; }
+.im-instrument .instrument-fields label { min-width: 0; margin: 0; }
+.im-instrument .instrument-fields .contract-confirm,
+.redemption-controls .contract-confirm { display: flex; align-items: flex-start; gap: 8px; font-weight: 500; line-height: 1.45; cursor: pointer; }
+body:has(.app-header) :is(.im-instrument, .redemption-controls) .contract-confirm input[type="checkbox"] {
+    appearance: auto; width: 19px; height: 19px; min-width: 19px; max-width: 19px; min-height: 19px; max-height: 19px;
+    flex: 0 0 19px; margin: 1px 0 0; padding: 0; accent-color: var(--im-primary); box-shadow: none; cursor: pointer;
+}
+.im-instrument p { color: var(--im-muted); font-size: .85rem; margin: 8px 0 0; line-height: 1.45; }
+.im-instrument .instrument-notice { padding: 10px 12px; color: #72490d; background: #fff6df; border-radius: 8px; }
+body .im-transaction-form .instrument-switch { display: block; background: transparent; color: #1257a1; border: none; box-shadow: none; padding: 0; margin: 10px 0 14px; font-size: .88rem; text-align: left; }
+.im-transaction-form .instrument-switch:hover { text-decoration: underline; }
+.im-instrument ul { padding: 0; list-style: none; margin: 8px 0; }
+.im-instrument li button { width: 100%; text-align: left; overflow-wrap: anywhere; margin: 3px 0; }
 .im-transaction-form button[type=submit] { font-weight: 700; min-width: 215px; }
 .im-transaction-form label { color: var(--im-navy); }
 .im-operation-summary { position: sticky; top: 20px; }
@@ -111,6 +127,6 @@ body:has(.app-header) .transactions-table tbody tr:hover { background: #f6faff; 
     .im-page-heading { display: block; }
     .im-page-actions { margin-top: 14px; }
     .im-transaction-form fieldset { grid-template-columns: 1fr; }
-    .im-transaction-form fieldset > div:has(#instrument-query), .im-transaction-form fieldset > div:has(#instrument-select) { grid-column: auto; }
+    .im-instrument .instrument-fields { grid-template-columns: minmax(0,1fr); }
 }
 @media (prefers-reduced-motion: reduce) { body:has(.app-header) button { transition: none; } }

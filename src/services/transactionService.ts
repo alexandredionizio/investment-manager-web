@@ -25,6 +25,53 @@ export async function findTransactionsByPortfolio(
     return response.data
 }
 
+export interface HistoryFilters {
+    search: string
+    type: '' | 'BUY' | 'SELL'
+    brokerId: string
+    from: string
+    to: string
+}
+
+export interface HistoryRow {
+    fullRedemption?: boolean | null
+    fixedIncome?: import('../types/valuationTerms').FixedIncomeInfo | null
+    id: number
+    transactionDate: string
+    assetTicker: string
+    assetName: string
+    type: 'BUY' | 'SELL'
+    brokerName: string | null
+    quantity: string
+    unitPrice: string
+    total: string
+    imported: boolean
+}
+
+export interface HistoryPage {
+    items: HistoryRow[]
+    total: number
+    page: number
+    size: number
+}
+
+function historyParams(filters: HistoryFilters) {
+    return Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ''))
+}
+
+export async function findTransactionHistory(portfolioId: number, filters: HistoryFilters,
+    page: number, size: number, signal: AbortSignal): Promise<HistoryPage> {
+    return (await api.get<HistoryPage>(`/transactions/portfolio/${portfolioId}/history`, {
+        params: { ...historyParams(filters), page, size }, signal,
+    })).data
+}
+
+export async function exportTransactionHistory(portfolioId: number, filters: HistoryFilters, signal: AbortSignal): Promise<HistoryRow[]> {
+    return (await api.get<HistoryRow[]>(`/transactions/portfolio/${portfolioId}/history/export`, {
+        params: historyParams(filters), signal,
+    })).data
+}
+
 export async function deleteManualTransaction(transactionId: number): Promise<void> {
     await api.delete(`/transactions/${transactionId}`)
 }

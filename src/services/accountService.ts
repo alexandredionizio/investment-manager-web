@@ -1,6 +1,6 @@
 import { isAxiosError } from 'axios'
 import api from './api'
-import { clearSelectedPortfolioId } from './selectedPortfolio'
+import { clearSession } from './session'
 import { userFacingApiMessage } from '../utils/userFacingApiMessage'
 import type { LoginResponse } from '../types/auth'
 
@@ -19,7 +19,7 @@ export async function completeGoogleLogin() {
   return (await api.post<LoginResponse>('/auth/google/exchange', {}, { withCredentials: true })).data
 }
 export function saveLogin(response: LoginResponse) {
-  clearSelectedPortfolioId()
+  clearSession()
   localStorage.setItem('token', response.token)
 }
 export function accountError(error: unknown): string {

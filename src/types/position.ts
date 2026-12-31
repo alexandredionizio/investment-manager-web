@@ -1,4 +1,7 @@
+import type { FixedIncomeInfo } from './valuationTerms'
+
 export interface PositionResponse {
+    fixedIncome?: FixedIncomeInfo | null
     assetId: number
     assetTicker: string
     quantity: number
@@ -15,6 +18,7 @@ export interface IndicativePrice {
 }
 
 export interface PositionMarketResponse {
+    fixedIncome?: FixedIncomeInfo | null
     quoteStatus?: 'CURRENT' | 'STALE' | 'INDICATIVE' | 'UNAVAILABLE'
     indicative?: IndicativePrice | null
     assetId: number

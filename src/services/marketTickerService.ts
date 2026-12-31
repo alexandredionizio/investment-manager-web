@@ -20,10 +20,17 @@ let snapshot: MarketTickerResponse | undefined
 let expiresAt = 0
 let pending: Promise<MarketTickerResponse> | undefined
 
+export function clearMarketTicker() {
+    snapshot = undefined
+    expiresAt = 0
+    pending = undefined
+}
+
 export function getMarketTicker(): Promise<MarketTickerResponse> {
     if (snapshot && Date.now() < expiresAt) return Promise.resolve(snapshot)
     if (pending) return pending
-    pending = api.get<MarketTickerResponse>('/market/ticker').then(({ data }) => {
+    const request: Promise<MarketTickerResponse> = api.get<MarketTickerResponse>('/market/ticker').then(({ data }) => {
+        if (pending !== request) throw new Error('Sessão alterada.')
         const items = Array.isArray(data?.items) ? data.items.filter(item =>
             item && typeof item.symbol === 'string' && ['STOCK', 'INDEX', 'CURRENCY'].includes(item.kind)
             && (item.kind === 'INDEX' || item.currency === 'BRL')
@@ -33,6 +40,7 @@ export function getMarketTicker(): Promise<MarketTickerResponse> {
         snapshot = { items, fetchedAt: data?.fetchedAt }
         expiresAt = Date.now() + (items.length ? MARKET_TICKER_REFRESH_MS : 60_000)
         return snapshot
-    }).finally(() => { pending = undefined })
+    }).finally(() => { if (pending === request) pending = undefined })
+    pending = request
     return pending
 }

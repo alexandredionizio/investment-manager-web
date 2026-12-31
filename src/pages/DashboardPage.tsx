@@ -1,7 +1,7 @@
 import { PageHeading } from '../components/ui/PageHeading'
 import './dashboard-panels-grid.css'
 import { PartialReturn } from '../components/PartialReturn'
-import { onArchiveChange } from '../services/archiveChange'
+import { dashboardFresh, onDashboardChange } from '../services/dashboardCache'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createPortfolio, renamePortfolio, deletePortfolio } from '../services/portfolioService'
@@ -20,13 +20,14 @@ import {
 
 import Header from '../components/Header'
 import { AssetClassFilter } from '../components/AssetClassFilter'
+import { instrumentName } from '../utils/fixedIncomeLabel'
 import { DashboardIssuesSummary } from '../components/DashboardIssuesSummary'
 import { MarketTicker } from '../components/MarketTicker'
 import { IndicativeComparison } from '../components/IndicativeComparison'
 import { summarizeValuations, benchmarkAvailability, separateIndicative } from '../services/valuation'
 
 import {
-    findDashboardPortfolios, findDashboardHistory as findPortfolioHistory,
+    findDashboardExpected, findDashboardPortfolios, findDashboardHistory as findPortfolioHistory,
     findDashboardComparison as findBenchmarkComparison, loadDashboardData,
     dashboardErrorMessage, dashboardSectionKeys,
 } from '../services/dashboardService'
@@ -35,7 +36,6 @@ import type { DashboardData, DashboardIssues } from '../services/dashboardServic
 import type { PortfolioResponse } from '../types/portfolio'
 import type { PositionMarketResponse } from '../types/position'
 import type { IncomeResponse } from '../types/income'
-import { findExpectedIncomesByPortfolio } from '../services/expectedIncomeQueryService'
 import type { ExpectedIncomeRecord } from '../services/expectedIncomeQueryService'
 import type { RealizedResultResponse } from '../types/realizedResult'
 import type {
@@ -138,6 +138,10 @@ function DashboardPage() {
     const [dashboardReady, setDashboardReady] = useState(false)
     const [pendingSections, setPendingSections] = useState<Partial<Record<keyof DashboardData, boolean>>>({})
     const loadVersion = useRef(0)
+    const lastRefresh = useRef(0)
+    const appliedHistory = useRef<Parameters<typeof loadDashboardData>[1]>({ period: 'ONE_MONTH' })
+    const appliedComparison = useRef<Parameters<typeof loadDashboardData>[2]>({ period: 'ONE_MONTH' })
+    const [refreshIssue, setRefreshIssue] = useState(false)
     const comparisonRequestVersion = useRef(0)
     const historyRequestVersion = useRef(0)
     const [portfolioAction, setPortfolioAction] = useState<'create' | 'rename' | null>(null)
@@ -157,42 +161,58 @@ function DashboardPage() {
         historySelection: Parameters<typeof loadDashboardData>[1],
         returnSelection: Parameters<typeof loadDashboardData>[2], refreshing = false) {
         const version = ++loadVersion.current
-        comparisonRequestVersion.current++
-        historyRequestVersion.current++
+        const comparisonVersion = ++comparisonRequestVersion.current
+        const historyVersion = ++historyRequestVersion.current
+        appliedHistory.current = historySelection
+        appliedComparison.current = returnSelection
+        lastRefresh.current = Date.now()
+        setRefreshIssue(false)
         setHistoryLoading(false)
         setReturnLoading(false)
-        setLoading(false)
-        setDashboardReady(true)
-        setError('')
-        setIssues({})
-        setPendingSections(Object.fromEntries(dashboardSectionKeys.map(key => [key, !refreshing || key !== 'positions'])))
-        setEmptyPortfolio(null)
-        setSelectedPortfolioId(portfolioId)
-        saveSelectedPortfolioId(portfolioId)
-        setAccountingCost(null)
-        if (!refreshing) setPositions([])
-
-        setIncomes([])
-        setExpectedIncomes([])
-        setExpectedStatus('loading')
-        void findExpectedIncomesByPortfolio(portfolioId).then(rows => {
+        if (!refreshing) {
+            setLoading(false)
+            setDashboardReady(true)
+            setError('')
+            setIssues({})
+            setPendingSections(Object.fromEntries(dashboardSectionKeys.map(key => [key, true])))
+            setEmptyPortfolio(null)
+            setSelectedPortfolioId(portfolioId)
+            saveSelectedPortfolioId(portfolioId)
+            setAccountingCost(null)
+            setPositions([])
+            setIncomes([])
+            setExpectedIncomes([])
+            setExpectedStatus('loading')
+            setRealizedResults([])
+            setPortfolioHistory(null)
+            setBenchmarkComparison([])
+            setTotalPortfolioReturns(null)
+            setLastTwelveMonthsReturns(null)
+            setLastMonthReturns(null)
+        }
+        void findDashboardExpected(portfolioId).then(rows => {
             if (version !== loadVersion.current) return
             setExpectedIncomes(rows)
             setExpectedStatus('ready')
-        }).catch(() => {
+        }).catch(failure => {
             if (version !== loadVersion.current) return
+            if (refreshing && !failure?.response?.status && expectedStatus === 'ready') {
+                setRefreshIssue(true)
+                return
+            }
             setExpectedIncomes([])
             setExpectedStatus('error')
         })
-        setRealizedResults([])
-        setPortfolioHistory(null)
-        setBenchmarkComparison([])
-        setTotalPortfolioReturns(null)
-        setLastTwelveMonthsReturns(null)
-        setLastMonthReturns(null)
         try {
             await loadDashboardData(portfolioId, historySelection, returnSelection, data => {
                 if (version !== loadVersion.current) return
+                if (data.history && historyVersion !== historyRequestVersion.current) return
+                if (data.comparison && comparisonVersion !== comparisonRequestVersion.current) return
+                const key = Object.keys(data)[0] as keyof DashboardData
+                if (refreshing && data[key]?.issue && !issues[key] && !pendingSections[key]) {
+                    setRefreshIssue(true)
+                    return
+                }
                 if (data.accounting) {
                     const open = data.accounting.data?.filter(p => p.quantity > 0)
                     setAccountingCost(open?.reduce((sum, p) => sum + p.totalCost, 0) ?? null)
@@ -307,26 +327,44 @@ function DashboardPage() {
         }
     }
 
-    const reloadHistory = useEffectEvent((changed: boolean) => {
-        if (selectedPortfolioId === null || !dashboardReady) return
-        if (changed || [totalPortfolioReturns, lastTwelveMonthsReturns, lastMonthReturns].some(s => s?.incomplete))
-            void handlePortfolioChange(selectedPortfolioId, true)
+    const refreshDashboard = useEffectEvent((changed: boolean, portfolio?: number) => {
+        const id = selectedPortfolioId
+        if (id === null || !dashboardReady || (portfolio !== undefined && portfolio !== id)) return
+        if (!changed) {
+            if (document.hidden || historyLoading || returnLoading || Date.now() - lastRefresh.current < 15_000) return
+            const validRange = (key: string, selection: typeof appliedHistory.current) =>
+                selection.period === 'CUSTOM'
+                    ? dashboardFresh(id, key, 'CUSTOM', selection.startDate, selection.endDate)
+                    : dashboardFresh(id, key, selection.period)
+            if (dashboardSectionKeys.every(key => {
+                if (key === 'history') return validRange(key, appliedHistory.current)
+                if (key === 'comparison') return validRange(key, appliedComparison.current)
+                return dashboardFresh(id, key)
+            }) && dashboardFresh(id, 'expected')) return
+        }
+        // Custom input fields may contain edits that the user hasn't submitted yet.
+        void loadPortfolio(id, appliedHistory.current, appliedComparison.current, true)
     })
     useEffect(() => {
-        const unsubscribe = onArchiveChange(() => reloadHistory(true))
-        const focus = () => reloadHistory(false)
+        const unsubscribe = onDashboardChange(id => refreshDashboard(true, id))
+        const focus = () => refreshDashboard(false)
         window.addEventListener('focus', focus)
-        return () => { unsubscribe(); window.removeEventListener('focus', focus) }
+        document.addEventListener('visibilitychange', focus)
+        return () => {
+            unsubscribe()
+            window.removeEventListener('focus', focus)
+            document.removeEventListener('visibilitychange', focus)
+        }
     }, [])
 
-    async function handlePortfolioChange(portfolioId: number, refreshing = false) {
+    async function handlePortfolioChange(portfolioId: number) {
         const nextHistoryPeriod = historyPeriod === 'CUSTOM' && (!customStartDate || !customEndDate) ? 'ONE_MONTH' : historyPeriod
         const nextReturnPeriod = returnPeriod === 'CUSTOM' && (!returnCustomStartDate || !returnCustomEndDate) ? 'ONE_MONTH' : returnPeriod
         setHistoryPeriod(nextHistoryPeriod)
         setReturnPeriod(nextReturnPeriod)
         await loadPortfolio(portfolioId,
             { period: nextHistoryPeriod, startDate: customStartDate, endDate: customEndDate },
-            { period: nextReturnPeriod, startDate: returnCustomStartDate, endDate: returnCustomEndDate }, refreshing)
+            { period: nextReturnPeriod, startDate: returnCustomStartDate, endDate: returnCustomEndDate })
     }
 
     function startPortfolioAction(action: 'create' | 'rename', targetId?: number) {
@@ -393,6 +431,7 @@ function DashboardPage() {
         }
 
         setHistoryPeriod(period)
+        appliedHistory.current = { period }
         const requestVersion = ++historyRequestVersion.current
         const portfolioVersion = loadVersion.current
 
@@ -447,6 +486,7 @@ function DashboardPage() {
             return
         }
 
+        appliedHistory.current = { period: 'CUSTOM', startDate: customStartDate, endDate: customEndDate }
         const requestVersion = ++historyRequestVersion.current
         const portfolioVersion = loadVersion.current
         try {
@@ -495,6 +535,7 @@ function DashboardPage() {
         }
 
         setReturnPeriod(period)
+        appliedComparison.current = { period }
         const requestVersion = ++comparisonRequestVersion.current
         const portfolioVersion = loadVersion.current
 
@@ -544,6 +585,7 @@ function DashboardPage() {
             return
         }
 
+        appliedComparison.current = { period: 'CUSTOM', startDate: returnCustomStartDate, endDate: returnCustomEndDate }
         const requestVersion = ++comparisonRequestVersion.current
         const portfolioVersion = loadVersion.current
         try {
@@ -954,6 +996,7 @@ function DashboardPage() {
                 </div>
 
                 <MarketTicker />
+                {refreshIssue && dashboardReady && <p role="alert">Atualização parcial. Alguns indicadores mantêm os últimos dados disponíveis.</p>}
 
                 {error && (
 
@@ -990,7 +1033,7 @@ function DashboardPage() {
 
                                 <small>
                                     {valuation.partial ? 'Subtotal das posições avaliadas. Custo sem avaliação: ' + formatCurrency(valuation.missingCost) : oldestReference || sessions.length ? 'Últimos preços disponíveis' : 'Valor atual das posições'}
-                                    {missing.length > 0 && ' · Sem preço para ' + missing.map(p => p.assetTicker).join(', ')}
+                                    {missing.length > 0 && ' · Sem preço para ' + missing.map(instrumentName).join(', ')}
                                     {staleCount > 0 && ' · Cotações defasadas (' + staleCount + ')'}
                                     {sessions.length > 0 && ' · Pregão mais antigo em ' + sessions[0].split('-').reverse().join('/')}
                                     {valuation.estimated && ' • Inclui remuneração contratual estimada.'}

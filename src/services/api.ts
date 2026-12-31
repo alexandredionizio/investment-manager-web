@@ -1,4 +1,7 @@
 import axios from 'axios'
+import { afterDashboardWrite } from './dashboardMutations'
+import { clearDashboardCache } from './dashboardCache'
+import { clearSession } from './session'
 
 const api = axios.create({
     baseURL: import.meta.env.VITE_API_URL,
@@ -16,13 +19,19 @@ api.interceptors.request.use((config) => {
 })
 
 api.interceptors.response.use(
-    (response) => response,
+    response => {
+        if (response.status >= 200 && response.status < 300) afterDashboardWrite(response.config, response.data)
+        return response
+    },
 
     (error) => {
         const isLoginRequest = error.config?.url?.startsWith('/auth/')
 
-        if (error.response?.status === 401 && !isLoginRequest) {
-            localStorage.removeItem('token')
+        const sent = error.config?.headers?.Authorization
+        const sameSession = !sent || sent === 'Bearer ' + localStorage.getItem('token')
+        if (sameSession && error.response?.status === 403) clearDashboardCache()
+        if (sameSession && error.response?.status === 401 && !isLoginRequest) {
+            clearSession()
             window.location.href = '/login'
         }
 

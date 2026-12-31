@@ -1,3 +1,4 @@
+import { clearSession } from '../services/session'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { accountAction, accountError, completeGoogleLogin, saveLogin } from '../services/accountService'
@@ -48,7 +49,7 @@ export default function AccountPage({ mode }: { mode: AccountAction | 'google' }
         : mode === 'confirm-email' ? { token } : { email }
       const response = await accountAction(mode, body)
       setMessage(response.message); setPassword(''); setConfirmation('')
-      if (mode === 'reset-password') localStorage.removeItem('token')
+      if (mode === 'reset-password') clearSession()
     } catch (failure) { setError(accountError(failure)) }
     finally { submitted.current = false; setBusy(false) }
   }

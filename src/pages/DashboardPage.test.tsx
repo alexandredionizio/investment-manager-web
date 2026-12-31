@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
-import type { ReactNode } from 'react'
+import { StrictMode, type ReactNode } from 'react'
+import { clearDashboardCache, DASHBOARD_TTL, invalidateDashboard } from '../services/dashboardCache'
 import api from '../services/api'
 import DashboardPage from './DashboardPage'
 import { saveSelectedPortfolioId, clearSelectedPortfolioId } from '../services/selectedPortfolio'
@@ -62,6 +63,78 @@ const ready = async () => {
     await screen.findByText('Patrimônio atual', { exact: true })
     await waitFor(() => expect(card('Patrimônio atual').textContent).not.toContain('Carregando...'))
 }
+
+describe('IM-074: atualização do Dashboard', () => {
+    beforeEach(() => {
+        localStorage.setItem('token', 'synthetic')
+        populated = true
+    })
+    afterEach(() => {
+        clearDashboardCache()
+        clearSelectedPortfolioId()
+        localStorage.removeItem('token')
+    })
+
+    it('não consulta novamente ao alternar foco, visibilidade e página com rentabilidade incompleta', async () => {
+        override = url => {
+            if (url.endsWith('/returns/by-class')) return []
+            if (url.endsWith('/returns')) return { portfolioId: 1, startDate: '2026-09-01', endDate: '2026-09-12',
+                incomplete: true, totalReturn: 0, points: [{ ...point, date: '2026-09-12' }] }
+            return unchanged
+        }
+        const mount = () => render(<StrictMode><MemoryRouter><DashboardPage /></MemoryRouter></StrictMode>)
+        const first = mount()
+        await ready()
+        const calls = () => vi.mocked(api.get).mock.calls.map(([url]) => url)
+            .filter(url => !url.startsWith('/permissions/') && url !== '/market/ticker')
+        await waitFor(() => expect(calls()).toContain('/portfolios/1/returns/by-class'))
+        expect(calls()).toHaveLength(13)
+        const now = Date.now()
+        vi.spyOn(Date, 'now').mockReturnValue(now + 30_000)
+        await act(async () => {
+            for (let i = 0; i < 5; i++) {
+                fireEvent.focus(window)
+                fireEvent(document, new Event('visibilitychange'))
+            }
+        })
+        first.unmount()
+        mount()
+        await ready()
+        expect(calls()).toHaveLength(13)
+        expect(card('Custo investido').textContent).toContain('1.000,00')
+    })
+
+    it('mantém indicadores e gráficos durante atualização vencida e reage somente à carteira afetada', async () => {
+        let finish!: (value: unknown) => void
+        let slow = false
+        override = url => {
+            if (url.endsWith('/returns/by-class')) return []
+            if (slow && url.endsWith('/positions/valuations')) return new Promise(resolve => { finish = resolve })
+            return unchanged
+        }
+        open()
+        await ready()
+        await screen.findByText('Distribuição por classe')
+        const charts = screen.getAllByTestId('chart')
+        const valuations = () => vi.mocked(api.get).mock.calls.filter(([url]) => url.endsWith('/positions/valuations')).length
+        await act(async () => invalidateDashboard(2))
+        expect(valuations()).toBe(1)
+        slow = true
+        vi.spyOn(Date, 'now').mockReturnValue(Date.now() + DASHBOARD_TTL + 1)
+        await act(async () => {
+            fireEvent.focus(window)
+            fireEvent(document, new Event('visibilitychange'))
+        })
+        expect(valuations()).toBe(2)
+        expect(charts.every(chart => chart.isConnected)).toBe(true)
+        expect(card('Patrimônio atual').textContent).toContain('1.000,00')
+        slow = false
+        await act(async () => finish([{ ...position, currentPrice: 12, currentValue: 1200 }]))
+        await waitFor(() => expect(card('Patrimônio atual').textContent).toContain('1.200,00'))
+        await act(async () => invalidateDashboard(1))
+        expect(valuations()).toBe(3)
+    })
+})
 
 describe('IM-045: Dashboard da carteira importada', () => {
     it('places the market strip after the heading and before portfolio indicators', async () => {

@@ -1,16 +1,22 @@
-// No portfolio data travels between tabs. Each page re-queries its own authorized scope.
-const channel = 'investment-manager:active-cotahist'
+import { invalidateDashboard } from './dashboardCache'
+
+// The sending channel does not receive its own message. Invalidate locally once, too.
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('investment-manager:active-cotahist')
+const subscribers = new Set<() => void>()
+
+function changed() {
+  invalidateDashboard()
+  subscribers.forEach(refresh => refresh())
+}
+
+if (channel) channel.onmessage = event => { if (event.data === 'changed') changed() }
 
 export function notifyArchiveChange() {
-  if (typeof BroadcastChannel === 'undefined') return
-  const sender = new BroadcastChannel(channel)
-  sender.postMessage('changed')
-  sender.close()
+  changed()
+  channel?.postMessage('changed')
 }
 
 export function onArchiveChange(refresh: () => void) {
-  if (typeof BroadcastChannel === 'undefined') return () => {}
-  const listener = new BroadcastChannel(channel)
-  listener.onmessage = event => { if (event.data === 'changed') refresh() }
-  return () => listener.close()
+  subscribers.add(refresh)
+  return () => { subscribers.delete(refresh) }
 }

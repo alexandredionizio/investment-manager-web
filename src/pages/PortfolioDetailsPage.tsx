@@ -4,6 +4,7 @@ import { onArchiveChange } from '../services/archiveChange'
 import Header from '../components/Header'
 import ValuationContractForm from '../components/ValuationContractForm'
 import { AssetClassFilter } from '../components/AssetClassFilter'
+import { FixedIncomeName } from '../components/FixedIncomeName'
 import { separateIndicative, summarizeValuations } from '../services/valuation'
 import { findPortfolioById } from '../services/portfolioService'
 import { findMarketPositions, findPositions } from '../services/positionService'
@@ -51,7 +52,7 @@ function PortfolioDetails({ id }: { id?: string }) {
                     setPositions(positionsData.map(separateIndicative))
                 } catch (marketError) {
                     let accountingData: PositionResponse[] | null = null
-                    try { accountingData = await findPositions(portfolioId) } catch { /* Keep absence explicit. */ }
+                    try { accountingData = await findPositions(portfolioId, undefined, true) } catch { /* Keep absence explicit. */ }
                     if (cancelled) return
                     setAccounting(accountingData)
                     setMarketIssue(dashboardErrorMessage(marketError))
@@ -125,7 +126,7 @@ function PortfolioDetails({ id }: { id?: string }) {
                                         <table className="asset-class-table">
                                             <thead><tr><th>Ativo</th><th>Quantidade</th><th>Preço médio</th><th>Custo total</th></tr></thead>
                                             <tbody>{accounting.map(position => <tr key={position.assetId} className="asset-class-position">
-                                                <th scope="row">{position.assetTicker}</th>
+                                                <th scope="row"><FixedIncomeName ticker={position.assetTicker} info={position.fixedIncome} /></th>
                                                 <td>{formatQuantity(position.quantity)}</td>
                                                 <td>{formatCurrency(position.averagePrice)}</td>
                                                 <td>{formatCurrency(position.totalCost)}</td>

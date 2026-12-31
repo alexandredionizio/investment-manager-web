@@ -1,4 +1,5 @@
 import api from './api'
+import { dashboardRead } from './dashboardCache'
 import type { ReturnCoverage } from '../types/portfolioReturn'
 
 export type ReturnPeriod = 'ONE_MONTH' | 'ONE_YEAR' | 'ALL'
@@ -24,6 +25,10 @@ function valid(item: HistoricalReturn) {
 }
 
 export async function findReturnsByClass(portfolioId: number, period: ReturnPeriod): Promise<ClassReturnResponse[]> {
+  return dashboardRead(portfolioId, 'classes', () => loadClasses(portfolioId, period), period)
+}
+
+async function loadClasses(portfolioId: number, period: ReturnPeriod) {
   const response = await api.get<ClassReturnResponse[]>(`/portfolios/${portfolioId}/returns/by-class`, { params: { period } })
   if (!Array.isArray(response.data) || response.data.some(item =>
     !valid(item) || typeof item.assetClass !== 'string' ||

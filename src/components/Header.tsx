@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import './Header.css'
-import { clearSelectedPortfolioId } from '../services/selectedPortfolio'
+import { clearSession } from '../services/session'
 import api from '../services/api'
 
 let sidebarCollapsed = false
@@ -37,8 +37,7 @@ function Header() {
     }, [])
 
     function handleLogout() {
-        localStorage.removeItem('token')
-        clearSelectedPortfolioId()
+        clearSession()
         setMenuOpen(false)
         navigate('/login')
     }

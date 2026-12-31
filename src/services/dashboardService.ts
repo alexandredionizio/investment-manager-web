@@ -1,3 +1,5 @@
+import { dashboardRead } from './dashboardCache'
+import { findExpectedIncomesByPortfolio } from './expectedIncomeQueryService'
 import { isAxiosError } from 'axios'
 import { findAllPortfolios } from './portfolioService'
 import { findTransactionsByPortfolio } from './transactionService'
@@ -89,20 +91,30 @@ export function dashboardErrorMessage(error: unknown): string {
     return 'Resposta inválida ou falha inesperada ao carregar dados. Tente novamente.'
 }
 
-async function section<T>(request: Promise<T>, validate: Validator) {
+async function section<T>(request: () => Promise<T>) {
     try {
-        return { data: await checked(request, validate), issue: null as string | null }
+        return { data: await request(), issue: null as string | null }
     } catch (error) {
         if (isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) throw error
         return { data: null as T | null, issue: dashboardErrorMessage(error) }
     }
 }
 
-export const findDashboardPortfolios = () => checked(findAllPortfolios(), rows(fields(['id'], ['name'])))
+export const findDashboardPortfolios = () =>
+    dashboardRead(null, 'portfolios', () => checked(findAllPortfolios(), rows(fields(['id'], ['name']))))
+export const findDashboardExpected = (id: number) =>
+    dashboardRead(id, 'expected', () => findExpectedIncomesByPortfolio(id))
+
+// Only custom ranges use explicit dates. Trace headers must not split equivalent requests.
+function rangeParams([, period, start, end]: Parameters<typeof findPortfolioHistory>) {
+    return period === 'CUSTOM' ? [period, start, end] : [period]
+}
+
 export const findDashboardHistory = (...args: Parameters<typeof findPortfolioHistory>) =>
-    checked(findPortfolioHistory(...args), history)
+    dashboardRead(args[0], 'history', () => checked(findPortfolioHistory(...args),
+        value => history(value) && object(value) && value.portfolioId === args[0]), ...rangeParams(args))
 export const findDashboardComparison = (...args: Parameters<typeof findBenchmarkComparison>) =>
-    checked(findBenchmarkComparison(...args), comparison)
+    dashboardRead(args[0], 'comparison', () => checked(findBenchmarkComparison(...args), comparison), ...rangeParams(args))
 
 type SectionResult<T> = { data: T | null; issue: string | null }
 export type DashboardData = {
@@ -132,20 +144,23 @@ export async function loadDashboardData(
         onUpdate?.({ [key]: result } as Partial<DashboardData>)
         return result
     }
+    function metric<T>(key: keyof DashboardData, read: () => Promise<T>, validate: Validator) {
+        return section(() => dashboardRead(portfolioId, key, () => checked(read(), validate)))
+    }
     // Each metric keeps its own failure. Authorization failures still reject the whole load.
     const trace = globalThis.crypto?.randomUUID?.()
     const [transactions, accounting, positions, incomes, realized, historyData, comparisonData, total, year, month] = await Promise.all([
-        publish('transactions', section(findTransactionsByPortfolio(portfolioId), rows(value => fields(['id', 'portfolioId', 'assetId', 'quantity'], ['type'])(value)
+        publish('transactions', metric('transactions', () => findTransactionsByPortfolio(portfolioId), rows(value => fields(['id', 'portfolioId', 'assetId', 'quantity'], ['type'])(value)
             && object(value) && value.portfolioId === portfolioId && date(value.transactionDate) && ['BUY', 'SELL'].includes(String(value.type))))),
-        publish('accounting', section(findPositions(portfolioId, trace), rows(fields(['assetId', 'quantity', 'averagePrice', 'totalCost'], ['assetTicker'])))),
-        publish('positions', section(findMarketPositions(portfolioId, trace), rows(validValuation))),
-        publish('incomes', section(findIncomesByPortfolio(portfolioId), rows(value => fields(['totalAmount'])(value) && object(value) && typeof value.received === 'boolean'))),
-        publish('realized', section(findRealizedResultsByPortfolio(portfolioId), rows(fields(['realizedProfitLoss'])))),
-        publish('history', section(findDashboardHistory(portfolioId, historySelection.period, historySelection.startDate, historySelection.endDate, trace), value => range(value) && value.portfolioId === portfolioId)),
-        publish('comparison', section(findDashboardComparison(portfolioId, returnSelection.period, returnSelection.startDate, returnSelection.endDate, trace), comparison)),
-        publish('total', section(findPortfolioReturns(portfolioId, 'ALL', undefined, undefined, trace), value => returns(value) && object(value) && value.portfolioId === portfolioId)),
-        publish('year', section(findPortfolioReturns(portfolioId, 'ONE_YEAR', undefined, undefined, trace), value => returns(value) && object(value) && value.portfolioId === portfolioId)),
-        publish('month', section(findPortfolioReturns(portfolioId, 'ONE_MONTH', undefined, undefined, trace), value => returns(value) && object(value) && value.portfolioId === portfolioId)),
+        publish('accounting', metric('accounting', () => findPositions(portfolioId, trace), rows(fields(['assetId', 'quantity', 'averagePrice', 'totalCost'], ['assetTicker'])))),
+        publish('positions', metric('positions', () => findMarketPositions(portfolioId, trace), rows(validValuation))),
+        publish('incomes', metric('incomes', () => findIncomesByPortfolio(portfolioId), rows(value => fields(['totalAmount'])(value) && object(value) && typeof value.received === 'boolean'))),
+        publish('realized', metric('realized', () => findRealizedResultsByPortfolio(portfolioId), rows(fields(['realizedProfitLoss'])))),
+        publish('history', section(() => findDashboardHistory(portfolioId, historySelection.period, historySelection.startDate, historySelection.endDate, trace))),
+        publish('comparison', section(() => findDashboardComparison(portfolioId, returnSelection.period, returnSelection.startDate, returnSelection.endDate, trace))),
+        publish('total', metric('total', () => findPortfolioReturns(portfolioId, 'ALL', undefined, undefined, trace), value => returns(value) && object(value) && value.portfolioId === portfolioId)),
+        publish('year', metric('year', () => findPortfolioReturns(portfolioId, 'ONE_YEAR', undefined, undefined, trace), value => returns(value) && object(value) && value.portfolioId === portfolioId)),
+        publish('month', metric('month', () => findPortfolioReturns(portfolioId, 'ONE_MONTH', undefined, undefined, trace), value => returns(value) && object(value) && value.portfolioId === portfolioId)),
     ])
     return { transactions, accounting, positions, incomes, realized, history: historyData, comparison: comparisonData, total, year, month }
 }

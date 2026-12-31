@@ -1,0 +1,15 @@
+.fixed-income-name {
+    display: grid;
+    gap: .25rem;
+    min-width: min(16rem, 55vw);
+    max-width: 23rem;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+}
+.fixed-income-name small {
+    font-size: .8rem;
+    font-weight: 400;
+    color: #465d78;
+}

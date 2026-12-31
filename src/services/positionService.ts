@@ -7,10 +7,11 @@ import type {
 export async function findPositions(
     portfolioId: number,
     trace?: string,
+    includeFixedIncome = false,
 ): Promise<PositionResponse[]> {
     const response = await api.get<PositionResponse[]>(
         `/portfolios/${portfolioId}/positions`,
-        trace ? { headers: { 'X-Dashboard-Trace': trace } } : undefined,
+        includeFixedIncome ? { params: { includeFixedIncome } } : trace ? { headers: { 'X-Dashboard-Trace': trace } } : undefined,
     )
 
     return response.data

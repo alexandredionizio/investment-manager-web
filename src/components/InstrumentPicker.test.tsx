@@ -22,7 +22,7 @@ describe('InstrumentPicker', () => {
         expect(searchInstruments).toHaveBeenCalledWith('PETR', 1, expect.any(AbortSignal))
         const input = screen.getByRole('combobox', { name: /Buscar ativo/ })
         fireEvent.keyDown(input, { key: 'ArrowDown' }); fireEvent.keyDown(input, { key: 'Enter' })
-        expect(onChange).toHaveBeenLastCalledWith({ ticker: 'PETR4' })
+        expect(onChange).toHaveBeenLastCalledWith({ ticker: 'PETR4', assetType: 'STOCK' })
         expect(screen.getByText('Selecionado: PETR4')).toBeTruthy()
         expect(screen.queryByText('Nenhum instrumento elegível nesta página.')).toBeNull()
         await act(async () => { await vi.advanceTimersByTimeAsync(300) })
@@ -49,7 +49,7 @@ describe('InstrumentPicker', () => {
         expect((screen.getByRole('button', { name: /Revisão necessária/ }) as HTMLButtonElement).disabled).toBe(true)
         fireEvent.keyDown(screen.getByRole('combobox', { name: /Buscar ativo/ }), { key: 'ArrowDown' })
         fireEvent.keyDown(screen.getByRole('combobox', { name: /Buscar ativo/ }), { key: 'Enter' })
-        expect(onChange).not.toHaveBeenCalledWith({ ticker: 'PETR4' })
+        expect(onChange).not.toHaveBeenCalledWith({ ticker: 'PETR4', assetType: 'STOCK' })
         fireEvent.click(screen.getByText('Próxima página')); await act(async () => { await vi.advanceTimersByTimeAsync(300) })
         expect(searchInstruments).toHaveBeenLastCalledWith('PETR', 2, expect.any(AbortSignal))
     })
@@ -79,8 +79,8 @@ describe('InstrumentPicker', () => {
             { id: 2, ticker: 'SOL', name: 'Solana', type: 'CRYPTO', exchange: 'BINANCE', sector: '' },
             { id: 3, ticker: 'PETR4', name: 'Petrobras', type: 'STOCK', exchange: 'B3', sector: '' },
         ])
-        mount(); fireEvent.change(screen.getByLabelText('Classe da compra'), { target: { value: 'OTHER' } })
+        mount(); fireEvent.change(screen.getByLabelText('Classe da compra'), { target: { value: 'CRYPTO' } })
         await waitFor(() => expect(screen.getByText(/BTC — Bitcoin/)).toBeTruthy())
-        expect(screen.queryByText(/Solana/)).toBeNull(); expect(screen.queryByText(/PETR4/)).toBeNull(); expect(searchInstruments).not.toHaveBeenCalled()
+        expect(findAllAssets).not.toHaveBeenCalled(); expect(screen.queryByText(/Solana/)).toBeNull(); expect(screen.queryByText(/PETR4/)).toBeNull(); expect(searchInstruments).not.toHaveBeenCalled()
     })
 })
